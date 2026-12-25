@@ -1,3 +1,5 @@
+![chess: a Go chess library](assets/banner.png)
+
 # Chess Library
 
 [![GoDoc](http://img.shields.io/badge/go-documentation-blue.svg?style=flat-square)](https://godoc.org/github.com/corentings/chess)
