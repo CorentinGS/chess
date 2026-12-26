@@ -24,7 +24,7 @@ func splitPGNGames(data []byte, atEOF bool) (int, []byte, error) {
 	}
 
 	// Find the start of the game
-	start = findGameStart(data, start, atEOF)
+	start = findGameStart(data, start)
 	if start == -1 {
 		return 0, nil, nil
 	}
@@ -58,14 +58,14 @@ func handleEOF(data []byte, atEOF bool) (int, []byte, error) {
 // Helper to find the start of a game: its tag section ('['), or its
 // movetext when the game has no tags. Anything else is preamble skipped up to
 // the next '['.
-func findGameStart(data []byte, start int, atEOF bool) int {
+func findGameStart(data []byte, start int) int {
 	if start < len(data) && startsTaglessGame(data[start]) {
 		return start
 	}
 	if start < len(data) && data[start] != '[' {
 		idx := bytes.IndexByte(data[start:], '[')
 		if idx == -1 {
-			return findTaglessGameStart(data, start, atEOF)
+			return findTaglessGameStart(data, start)
 		}
 		start += idx
 	}
@@ -78,22 +78,15 @@ func startsTaglessGame(b byte) bool {
 	return (b >= '1' && b <= '9') || b == '{'
 }
 
-// Helper to find the start of a game without tags.
-func findTaglessGameStart(data []byte, start int, atEOF bool) int {
-	// If the first character is not '[', find the next '[' character
-	if start < len(data) && data[start] != '1' {
-		idx := bytes.IndexByte(data[start:], '1')
-		if idx == -1 || data[start+idx+1] != '.' ||
-			(idx != 0 && data[start+idx-1] != '\n') {
-			if atEOF {
-				return -1 // this could be removed as we return -1 in the next line anyway (just to be explicit and debuggable)
-			}
-			return -1
-		}
-		start += idx
+// Helper to find the start of a game without tags that follows a preamble: the
+// first "1." at the beginning of a line. Anything before it (for example a
+// "; comment" mentioning other numbers) is skipped.
+func findTaglessGameStart(data []byte, start int) int {
+	idx := bytes.Index(data[start:], []byte("\n1."))
+	if idx == -1 {
+		return -1
 	}
-
-	return start
+	return start + idx + 1
 }
 
 // Helper to process the content of a game and return the token or advance position.
