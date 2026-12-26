@@ -290,29 +290,31 @@ func findGameStart(data []byte, start int, atEOF bool) int {
 	if start < len(data) && data[start] != '[' {
 		idx := bytes.IndexByte(data[start:], '[')
 		if idx == -1 {
-			return findTaglessGameStart(data, start, atEOF)
+			return findTaglessGameStart(data, start)
 		}
 		start += idx
 	}
 	return start
 }
 
-// Helper to find the start of a game without tags
-func findTaglessGameStart(data []byte, start int, atEOF bool) int {
-	// If the first character is not '[', find the next '[' character
-	if start < len(data) && data[start] != '1' {
-		idx := bytes.IndexByte(data[start:], '1')
-		if idx == -1 || data[start+idx+1] != '.' ||
-			(idx != 0 && data[start+idx-1] != '\n') {
-			if atEOF {
-				return -1 // this could be removed as we return -1 in the next line anyway (just to be explicit and debuggable)
-			}
-			return -1
-		}
-		start += idx
+// Helper to find the start of a game without tags. A tagless game starts at
+// the first "1." found at the beginning of a line; anything before it (for
+// example "; comments" or "{ comments }" mentioning other numbers) is skipped.
+func findTaglessGameStart(data []byte, start int) int {
+	if start < len(data) && data[start] == '1' {
+		return start
 	}
-
-	return start
+	for i := start; i < len(data); i++ {
+		idx := bytes.IndexByte(data[i:], '1')
+		if idx == -1 {
+			break
+		}
+		i += idx
+		if i > start && data[i-1] == '\n' && i+1 < len(data) && data[i+1] == '.' {
+			return i
+		}
+	}
+	return -1
 }
 
 // Helper to process the content of a game and return the token or advance position.
