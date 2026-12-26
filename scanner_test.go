@@ -468,3 +468,55 @@ func TestScannerBufferSizeAllowsLargeGames(t *testing.T) {
 		t.Fatalf("Event tag = %q, want %q", game.GetTagPair("Event"), "big")
 	}
 }
+
+// A tagless game preceded by a comment that contains a '1' must not be dropped,
+// and input without any tag or "1." at line start must not panic.
+func TestScannerTaglessGameAfterLeadingComment(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  []string
+	}{
+		{
+			name:  "semicolon comment with digit",
+			input: "; Round 1 of the match\n1. e4 e5 2. Nf3 *\n",
+			want:  []string{"1. e4 e5 2. Nf3 *"},
+		},
+		{
+			name:  "brace comment with digit",
+			input: "{ Round 1 }\n1. e4 e5 2. Nf3 *\n",
+			want:  []string{"1. e4 e5 2. Nf3 *"},
+		},
+		{
+			name:  "digit at end of input without a game",
+			input: "{ note 1",
+			want:  nil,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			scanner := NewScanner(strings.NewReader(tt.input))
+
+			var got []string
+			for scanner.HasNext() {
+				game, err := scanner.ScanGame()
+				if err != nil {
+					t.Fatalf("failed to scan game: %v", err)
+				}
+				got = append(got, game.Raw)
+			}
+			if err := scanner.LastError(); err != nil {
+				t.Fatalf("unexpected scanner error: %v", err)
+			}
+			if len(got) != len(tt.want) {
+				t.Fatalf("got %d games %q, want %d games %q", len(got), got, len(tt.want), tt.want)
+			}
+			for i := range got {
+				if got[i] != tt.want[i] {
+					t.Errorf("game %d = %q, want %q", i+1, got[i], tt.want[i])
+				}
+			}
+		})
+	}
+}
