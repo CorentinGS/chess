@@ -73,6 +73,8 @@ If you have ideas or want to help make this package more robust and widely usabl
 - Submit pull requests with improvements or fixes
 - Contact me directly for discussions or ideas
 
+Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+
 ## Repo Structure
 
 | Package     | Docs Link                                     | Description                                                                            |
