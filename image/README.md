@@ -13,7 +13,7 @@
 ```go
 game := chess.NewGame()
 boards := []*chess.Board{game.Position().Board()}
-if err := game.MoveStr("e4"); err != nil {
+if err := game.PushNotationMove("e4", chess.AlgebraicNotation{}, nil); err != nil {
 	log.Fatal(err)
 }
 boards = append(boards, game.Position().Board())
