@@ -216,36 +216,14 @@ func PGNGamesParallel(ctx context.Context, r io.Reader, opts PGNParallelOptions)
 	jobs := make(chan PGNRecord, opts.Buffer)
 	results := make(chan PGNResult, opts.Buffer)
 
-	go func() {
-		defer close(jobs)
-		for record, err := range PGNRecords(ctx, r, opts.Options...) {
-			if err != nil {
-				results <- PGNResult{Err: err}
-				return
-			}
-			select {
-			case jobs <- record:
-			case <-ctx.Done():
-				results <- PGNResult{Err: ctx.Err()}
-				return
-			}
-		}
-	}()
+	go framePGNJobs(ctx, r, opts.Options, jobs, results)
 
 	var wg sync.WaitGroup
 	wg.Add(opts.Workers)
 	for range opts.Workers {
 		go func() {
 			defer wg.Done()
-			for record := range jobs {
-				game, err := record.Decode(opts.Options...)
-				result := PGNResult{Game: game, Err: err, Index: record.Index, Offset: record.Offset}
-				select {
-				case results <- result:
-				case <-ctx.Done():
-					return
-				}
-			}
+			decodePGNJobs(ctx, opts.Options, jobs, results)
 		}()
 	}
 
@@ -268,6 +246,38 @@ func PGNGamesParallel(ctx context.Context, r io.Reader, opts PGNParallelOptions)
 	}()
 
 	return out
+}
+
+// framePGNJobs splits r into records and sends them to jobs, which it closes
+// when done. A read or context error is reported on results.
+func framePGNJobs(ctx context.Context, r io.Reader, opts []PGNOption, jobs chan<- PGNRecord, results chan<- PGNResult) {
+	defer close(jobs)
+	for record, err := range PGNRecords(ctx, r, opts...) {
+		if err != nil {
+			results <- PGNResult{Err: err}
+			return
+		}
+		select {
+		case jobs <- record:
+		case <-ctx.Done():
+			results <- PGNResult{Err: ctx.Err()}
+			return
+		}
+	}
+}
+
+// decodePGNJobs decodes records from jobs and sends the outcome to results until
+// jobs is closed or ctx is done.
+func decodePGNJobs(ctx context.Context, opts []PGNOption, jobs <-chan PGNRecord, results chan<- PGNResult) {
+	for record := range jobs {
+		game, err := record.Decode(opts...)
+		result := PGNResult{Game: game, Err: err, Index: record.Index, Offset: record.Offset}
+		select {
+		case results <- result:
+		case <-ctx.Done():
+			return
+		}
+	}
 }
 
 func sendPGNResult(ctx context.Context, out chan<- PGNResult, result PGNResult) bool {

@@ -679,24 +679,7 @@ func (b *Board) hasSufficientMaterial() bool {
 	if b.bbWhiteKing == 0 || b.bbBlackKing == 0 {
 		return true
 	}
-	var count [7]int
-	whiteCount := 0
-	blackCount := 0
-	for sq, p := range b.mailbox {
-		pieceType := p.Type()
-		if pieceType == NoPieceType {
-			continue
-		}
-		count[pieceType]++
-		if pieceType == Bishop {
-			switch Square(sq).color() {
-			case White:
-				whiteCount++
-			case Black:
-				blackCount++
-			}
-		}
-	}
+	count, whiteCount, blackCount := b.countPieces()
 	// king versus king
 	if count[Bishop] == 0 && count[Knight] == 0 {
 		return false
@@ -716,6 +699,41 @@ func (b *Board) hasSufficientMaterial() bool {
 		}
 	}
 	return true
+}
+
+// countPieces returns the number of pieces of each type on the board, and the
+// number of bishops standing on white and on black squares.
+func (b *Board) countPieces() ([7]int, int, int) {
+	var count [7]int
+	whiteCount := 0
+	blackCount := 0
+	for sq, p := range b.mailbox {
+		pieceType := p.Type()
+		if pieceType == NoPieceType {
+			continue
+		}
+		count[pieceType]++
+		if pieceType == Bishop {
+			switch Square(sq).color() {
+			case White:
+				whiteCount++
+			case Black:
+				blackCount++
+			}
+		}
+	}
+	return count, whiteCount, blackCount
+}
+
+// fileOnRank returns the first file holding p on rank, scanning from file from
+// in direction step (1 or -1), or -1 when there is none.
+func fileOnRank(b *Board, rank Rank, p Piece, from, step int) int {
+	for f := from; f >= 0 && f < 8; f += step {
+		if b.Piece(NewSquare(File(f), rank)) == p {
+			return f
+		}
+	}
+	return -1
 }
 
 func (b *Board) bbForPiece(p Piece) bitboard {

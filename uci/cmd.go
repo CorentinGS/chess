@@ -319,21 +319,27 @@ func (CmdGo) handle(lines []string, e *Engine) error {
 			continue
 		}
 
-		if info.Multipv == 0 || info.Multipv == 1 {
-			results.Info = *info
-		}
-
-		if info.Multipv > 1 && info.Multipv < 300 {
-			currentPVCount := len(results.MultiPVInfo)
-			for i := currentPVCount; i < info.Multipv; i++ {
-				results.MultiPVInfo = append(results.MultiPVInfo, Info{})
-			}
-			results.MultiPVInfo[info.Multipv-1] = *info
-		}
+		addSearchInfo(&results, info)
 	}
 	results.MultiPVInfo[0] = results.Info
 	e.results = results
 	return nil
+}
+
+// addSearchInfo records info as the main line, or as one of the other principal
+// variations, according to its multipv number.
+func addSearchInfo(results *SearchResults, info *Info) {
+	if info.Multipv == 0 || info.Multipv == 1 {
+		results.Info = *info
+	}
+
+	if info.Multipv > 1 && info.Multipv < 300 {
+		currentPVCount := len(results.MultiPVInfo)
+		for i := currentPVCount; i < info.Multipv; i++ {
+			results.MultiPVInfo = append(results.MultiPVInfo, Info{})
+		}
+		results.MultiPVInfo[info.Multipv-1] = *info
+	}
 }
 
 func decodeUCIMove(pos *chess.Position, text string) (chess.Move, error) {

@@ -84,8 +84,6 @@ func decodeFENSetup(fen string) (Setup, error) {
 	turn := White
 	rights := CastleRights{}
 	sq := NoSquare
-	halfMoveClock := 0
-	moveCount := 1
 	variant := Standard
 
 	if len(parts) > 1 {
@@ -107,20 +105,9 @@ func decodeFENSetup(fen string) (Setup, error) {
 			return Setup{}, fmt.Errorf("chess: fen: en passant: %w: %w", err, ErrInvalidFEN)
 		}
 	}
-	if len(parts) > 4 {
-		halfMoveClock, err = strconv.Atoi(parts[4])
-		if err != nil || halfMoveClock < 0 {
-			return Setup{}, fmt.Errorf("chess: fen invalid half move clock %q: %w", parts[4], ErrInvalidFEN)
-		}
-	}
-	if len(parts) > 5 {
-		moveCount, err = strconv.Atoi(parts[5])
-		if err != nil || moveCount < 0 {
-			return Setup{}, fmt.Errorf("chess: fen invalid move count %q: %w", parts[5], ErrInvalidFEN)
-		}
-		if moveCount == 0 {
-			moveCount = 1
-		}
+	halfMoveClock, moveCount, err := fenClocks(parts)
+	if err != nil {
+		return Setup{}, err
 	}
 
 	return Setup{
@@ -132,6 +119,30 @@ func decodeFENSetup(fen string) (Setup, error) {
 		FullMoveNumber: moveCount,
 		Variant:        variant,
 	}, nil
+}
+
+// fenClocks returns the half-move clock and full-move number from the optional
+// fifth and sixth FEN fields, defaulting to 0 and 1.
+func fenClocks(parts []string) (int, int, error) {
+	halfMoveClock := 0
+	moveCount := 1
+	var err error
+	if len(parts) > 4 {
+		halfMoveClock, err = strconv.Atoi(parts[4])
+		if err != nil || halfMoveClock < 0 {
+			return 0, 0, fmt.Errorf("chess: fen invalid half move clock %q: %w", parts[4], ErrInvalidFEN)
+		}
+	}
+	if len(parts) > 5 {
+		moveCount, err = strconv.Atoi(parts[5])
+		if err != nil || moveCount < 0 {
+			return 0, 0, fmt.Errorf("chess: fen invalid move count %q: %w", parts[5], ErrInvalidFEN)
+		}
+		if moveCount == 0 {
+			moveCount = 1
+		}
+	}
+	return halfMoveClock, moveCount, nil
 }
 
 const (
@@ -416,18 +427,14 @@ func setRookRight(cr *CastleRights, board *Board, c Color, rookFile, kingFile in
 	if board.Piece(NewSquare(File(rookFile), rank)) != rook {
 		return fmt.Errorf("chess: fen castle rights %s: no %s rook on file %d", src, c.Name(), rookFile)
 	}
+	rights := &cr.Black
+	if c == White {
+		rights = &cr.White
+	}
 	if rookFile > kingFile {
-		if c == White {
-			cr.White.KingSide = true
-		} else {
-			cr.Black.KingSide = true
-		}
+		rights.KingSide = true
 	} else {
-		if c == White {
-			cr.White.QueenSide = true
-		} else {
-			cr.Black.QueenSide = true
-		}
+		rights.QueenSide = true
 	}
 	return nil
 }

@@ -283,62 +283,80 @@ func (info *Info) UnmarshalText(text []byte) error {
 			ref = s
 			continue
 		}
-		switch ref {
-		case "wdl":
-			draw, drawRest, wdlOK := nextInfoToken(rest)
-			if !wdlOK {
-				return fmt.Errorf("uci: truncated wdl score: %s", line)
-			}
-			loss, afterLoss, wdlOK := nextInfoToken(drawRest)
-			if !wdlOK {
-				return fmt.Errorf("uci: truncated wdl score: %s", line)
-			}
-			rest = afterLoss
-
-			var err error
-			info.Score.Win, err = parseInfoInt("wdl win", s)
-			if err != nil {
-				return err
-			}
-			info.Score.Draw, err = parseInfoInt("wdl draw", draw)
-			if err != nil {
-				return err
-			}
-			info.Score.Loss, err = parseInfoInt("wdl loss", loss)
-			if err != nil {
-				return err
-			}
-		case "mate":
-			v, err := parseInfoInt("mate", s)
-			if err != nil {
-				return err
-			}
-			info.Score.Mate = v
-		case "time":
-			v, err := parseInfoInt("time", s)
-			if err != nil {
-				return err
-			}
-			info.Time = time.Millisecond * time.Duration(v)
-		case "currmove":
-			raw, err := chess.UCI().DecodeRaw(s)
-			if err != nil {
-				return fmt.Errorf("uci: invalid info currmove %q: %w", s, err)
-			}
-			info.CurrentMove = raw.Move()
-		case "pv":
-			raw, err := chess.UCI().DecodeRaw(s)
-			if err != nil {
-				return fmt.Errorf("uci: invalid info pv move %q: %w", s, err)
-			}
-			info.PV = append(info.PV, raw.Move())
-		default:
-			if _, err := info.assignIntField(ref, s); err != nil {
-				return err
-			}
+		var err error
+		if ref == "wdl" {
+			rest, err = info.assignWDL(s, rest, line)
+		} else {
+			err = info.assignValue(ref, s)
+		}
+		if err != nil {
+			return err
 		}
 		if ref != "pv" {
 			ref = ""
+		}
+	}
+	return nil
+}
+
+// assignWDL parses the three values of a wdl score, of which win is the first
+// and the other two are read from rest. It returns what follows them.
+func (info *Info) assignWDL(win, rest, line string) (string, error) {
+	draw, drawRest, ok := nextInfoToken(rest)
+	if !ok {
+		return "", fmt.Errorf("uci: truncated wdl score: %s", line)
+	}
+	loss, afterLoss, ok := nextInfoToken(drawRest)
+	if !ok {
+		return "", fmt.Errorf("uci: truncated wdl score: %s", line)
+	}
+
+	var err error
+	info.Score.Win, err = parseInfoInt("wdl win", win)
+	if err != nil {
+		return "", err
+	}
+	info.Score.Draw, err = parseInfoInt("wdl draw", draw)
+	if err != nil {
+		return "", err
+	}
+	info.Score.Loss, err = parseInfoInt("wdl loss", loss)
+	if err != nil {
+		return "", err
+	}
+	return afterLoss, nil
+}
+
+// assignValue sets the field named by the info keyword ref from the value s.
+func (info *Info) assignValue(ref, s string) error {
+	switch ref {
+	case "mate":
+		v, err := parseInfoInt("mate", s)
+		if err != nil {
+			return err
+		}
+		info.Score.Mate = v
+	case "time":
+		v, err := parseInfoInt("time", s)
+		if err != nil {
+			return err
+		}
+		info.Time = time.Millisecond * time.Duration(v)
+	case "currmove":
+		raw, err := chess.UCI().DecodeRaw(s)
+		if err != nil {
+			return fmt.Errorf("uci: invalid info currmove %q: %w", s, err)
+		}
+		info.CurrentMove = raw.Move()
+	case "pv":
+		raw, err := chess.UCI().DecodeRaw(s)
+		if err != nil {
+			return fmt.Errorf("uci: invalid info pv move %q: %w", s, err)
+		}
+		info.PV = append(info.PV, raw.Move())
+	default:
+		if _, err := info.assignIntField(ref, s); err != nil {
+			return err
 		}
 	}
 	return nil

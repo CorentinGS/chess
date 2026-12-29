@@ -185,7 +185,18 @@ func validateSetup(s *Setup) error {
 	if s.FullMoveNumber < 1 {
 		return errors.New("chess: setup: fullmove number must be at least 1")
 	}
+	if err := validateKingsAndPawns(s); err != nil {
+		return err
+	}
+	if err := validateCastleRights(s); err != nil {
+		return err
+	}
+	return validateEnPassant(s)
+}
 
+// validateKingsAndPawns requires exactly one king per side and no pawn on
+// either back rank.
+func validateKingsAndPawns(s *Setup) error {
 	whiteKings := bits.OnesCount64(uint64(s.Board.bbWhiteKing))
 	blackKings := bits.OnesCount64(uint64(s.Board.bbBlackKing))
 	if whiteKings != 1 {
@@ -203,49 +214,56 @@ func validateSetup(s *Setup) error {
 			return fmt.Errorf("chess: setup: pawn on %s", NewSquare(file, Rank8))
 		}
 	}
+	return nil
+}
 
+// validateCastleRights checks castling rights against the board, using the
+// rules of the position's variant.
+func validateCastleRights(s *Setup) error {
 	if s.Variant == Chess960 {
-		if err := validateChess960CastleRights(s); err != nil {
-			return err
+		return validateChess960CastleRights(s)
+	}
+	if s.CastleRights.CanCastle(White, KingSide) &&
+		(s.Board.Piece(E1) != WhiteKing || s.Board.Piece(H1) != WhiteRook) {
+		return errors.New("chess: setup: white kingside castling rights inconsistent with board")
+	}
+	if s.CastleRights.CanCastle(White, QueenSide) &&
+		(s.Board.Piece(E1) != WhiteKing || s.Board.Piece(A1) != WhiteRook) {
+		return errors.New("chess: setup: white queenside castling rights inconsistent with board")
+	}
+	if s.CastleRights.CanCastle(Black, KingSide) &&
+		(s.Board.Piece(E8) != BlackKing || s.Board.Piece(H8) != BlackRook) {
+		return errors.New("chess: setup: black kingside castling rights inconsistent with board")
+	}
+	if s.CastleRights.CanCastle(Black, QueenSide) &&
+		(s.Board.Piece(E8) != BlackKing || s.Board.Piece(A8) != BlackRook) {
+		return errors.New("chess: setup: black queenside castling rights inconsistent with board")
+	}
+	return nil
+}
+
+// validateEnPassant checks that the en passant square, if any, matches the side
+// to move and has the pawn that just advanced in front of it.
+func validateEnPassant(s *Setup) error {
+	if s.EnPassant == NoSquare {
+		return nil
+	}
+	switch s.Turn {
+	case White:
+		if s.EnPassant.Rank() != Rank6 {
+			return fmt.Errorf("chess: setup: en passant square %s inconsistent with side to move White", s.EnPassant)
 		}
-	} else {
-		if s.CastleRights.CanCastle(White, KingSide) &&
-			(s.Board.Piece(E1) != WhiteKing || s.Board.Piece(H1) != WhiteRook) {
-			return errors.New("chess: setup: white kingside castling rights inconsistent with board")
+		if s.Board.Piece(s.EnPassant-8) != BlackPawn {
+			return fmt.Errorf("chess: setup: no black pawn on %s for en passant %s", s.EnPassant-8, s.EnPassant)
 		}
-		if s.CastleRights.CanCastle(White, QueenSide) &&
-			(s.Board.Piece(E1) != WhiteKing || s.Board.Piece(A1) != WhiteRook) {
-			return errors.New("chess: setup: white queenside castling rights inconsistent with board")
+	case Black:
+		if s.EnPassant.Rank() != Rank3 {
+			return fmt.Errorf("chess: setup: en passant square %s inconsistent with side to move Black", s.EnPassant)
 		}
-		if s.CastleRights.CanCastle(Black, KingSide) &&
-			(s.Board.Piece(E8) != BlackKing || s.Board.Piece(H8) != BlackRook) {
-			return errors.New("chess: setup: black kingside castling rights inconsistent with board")
-		}
-		if s.CastleRights.CanCastle(Black, QueenSide) &&
-			(s.Board.Piece(E8) != BlackKing || s.Board.Piece(A8) != BlackRook) {
-			return errors.New("chess: setup: black queenside castling rights inconsistent with board")
+		if s.Board.Piece(s.EnPassant+8) != WhitePawn {
+			return fmt.Errorf("chess: setup: no white pawn on %s for en passant %s", s.EnPassant+8, s.EnPassant)
 		}
 	}
-
-	if s.EnPassant != NoSquare {
-		switch s.Turn {
-		case White:
-			if s.EnPassant.Rank() != Rank6 {
-				return fmt.Errorf("chess: setup: en passant square %s inconsistent with side to move White", s.EnPassant)
-			}
-			if s.Board.Piece(s.EnPassant-8) != BlackPawn {
-				return fmt.Errorf("chess: setup: no black pawn on %s for en passant %s", s.EnPassant-8, s.EnPassant)
-			}
-		case Black:
-			if s.EnPassant.Rank() != Rank3 {
-				return fmt.Errorf("chess: setup: en passant square %s inconsistent with side to move Black", s.EnPassant)
-			}
-			if s.Board.Piece(s.EnPassant+8) != WhitePawn {
-				return fmt.Errorf("chess: setup: no white pawn on %s for en passant %s", s.EnPassant+8, s.EnPassant)
-			}
-		}
-	}
-
 	return nil
 }
 
@@ -260,6 +278,34 @@ func Chess960Setup(index int) (Setup, error) {
 		return Setup{}, fmt.Errorf("chess: chess960 start index %d out of range [0, 959]", index)
 	}
 
+	back := chess960BackRank(index)
+
+	// Assemble the full board: white back rank on rank 1, black mirrored on
+	// rank 8 (same file, opposite color), pawns on ranks 2 and 7.
+	m := make(map[Square]Piece, 32)
+	for file := range 8 {
+		wp := back[file]
+		m[NewSquare(File(file), Rank1)] = wp
+		m[NewSquare(File(file), Rank8)] = NewPiece(wp.Type(), Black)
+		m[NewSquare(File(file), Rank2)] = WhitePawn
+		m[NewSquare(File(file), Rank7)] = BlackPawn
+	}
+	b := NewBoard(m)
+
+	return Setup{
+		Board:          *b,
+		Turn:           White,
+		CastleRights:   NewCastleRights(true, true, true, true),
+		EnPassant:      NoSquare,
+		HalfMoveClock:  0,
+		FullMoveNumber: 1,
+		Variant:        Chess960,
+	}, nil
+}
+
+// chess960BackRank returns the white back rank, indexed by file, of the
+// Chess960 start position with the given Scharnagl index in [0, 959].
+func chess960BackRank(index int) [8]Piece {
 	// Scharnagl decomposition over the eight files of rank 1.
 	const (
 		lightFiles = "bdfh" // files 1, 3, 5, 7 (opposite color to "aceg")
@@ -334,28 +380,7 @@ func Chess960Setup(index int) (Setup, error) {
 	back[last[0]] = WhiteRook
 	back[last[1]] = WhiteKing
 	back[last[2]] = WhiteRook
-
-	// Assemble the full board: white back rank on rank 1, black mirrored on
-	// rank 8 (same file, opposite color), pawns on ranks 2 and 7.
-	m := make(map[Square]Piece, 32)
-	for file := range 8 {
-		wp := back[file]
-		m[NewSquare(File(file), Rank1)] = wp
-		m[NewSquare(File(file), Rank8)] = NewPiece(wp.Type(), Black)
-		m[NewSquare(File(file), Rank2)] = WhitePawn
-		m[NewSquare(File(file), Rank7)] = BlackPawn
-	}
-	b := NewBoard(m)
-
-	return Setup{
-		Board:          *b,
-		Turn:           White,
-		CastleRights:   NewCastleRights(true, true, true, true),
-		EnPassant:      NoSquare,
-		HalfMoveClock:  0,
-		FullMoveNumber: 1,
-		Variant:        Chess960,
-	}, nil
+	return back
 }
 
 // validateChess960CastleRights checks that castling rights are consistent with
@@ -365,57 +390,41 @@ func Chess960Setup(index int) (Setup, error) {
 // Unlike standard chess the king and rooks need not occupy fixed squares.
 func validateChess960CastleRights(s *Setup) error {
 	for _, c := range []Color{White, Black} {
-		var (
-			rank      Rank
-			kingPiece Piece
-			rookPiece Piece
-		)
-		if c == White {
-			rank, kingPiece, rookPiece = Rank1, WhiteKing, WhiteRook
-		} else {
-			rank, kingPiece, rookPiece = Rank8, BlackKing, BlackRook
+		if err := validateChess960SideRights(s, c); err != nil {
+			return err
 		}
+	}
+	return nil
+}
 
-		kingSide := s.CastleRights.CanCastle(c, KingSide)
-		queenSide := s.CastleRights.CanCastle(c, QueenSide)
-		if !kingSide && !queenSide {
-			continue
-		}
+// validateChess960SideRights applies validateChess960CastleRights to color c.
+func validateChess960SideRights(s *Setup, c Color) error {
+	var (
+		rank      Rank
+		kingPiece Piece
+		rookPiece Piece
+	)
+	if c == White {
+		rank, kingPiece, rookPiece = Rank1, WhiteKing, WhiteRook
+	} else {
+		rank, kingPiece, rookPiece = Rank8, BlackKing, BlackRook
+	}
 
-		kingFile := -1
-		for f := range 8 {
-			if s.Board.Piece(NewSquare(File(f), rank)) == kingPiece {
-				kingFile = f
-				break
-			}
-		}
-		if kingFile < 0 {
-			return fmt.Errorf("chess: setup: %s castling rights require the %s king on its back rank", c.Name(), c.Name())
-		}
-		if kingSide {
-			ok := false
-			for f := kingFile + 1; f < 8; f++ {
-				if s.Board.Piece(NewSquare(File(f), rank)) == rookPiece {
-					ok = true
-					break
-				}
-			}
-			if !ok {
-				return fmt.Errorf("chess: setup: %s kingside castling rights require a rook to the king's right", c.Name())
-			}
-		}
-		if queenSide {
-			ok := false
-			for f := kingFile - 1; f >= 0; f-- {
-				if s.Board.Piece(NewSquare(File(f), rank)) == rookPiece {
-					ok = true
-					break
-				}
-			}
-			if !ok {
-				return fmt.Errorf("chess: setup: %s queenside castling rights require a rook to the king's left", c.Name())
-			}
-		}
+	kingSide := s.CastleRights.CanCastle(c, KingSide)
+	queenSide := s.CastleRights.CanCastle(c, QueenSide)
+	if !kingSide && !queenSide {
+		return nil
+	}
+
+	kingFile := fileOnRank(&s.Board, rank, kingPiece, 0, 1)
+	if kingFile < 0 {
+		return fmt.Errorf("chess: setup: %s castling rights require the %s king on its back rank", c.Name(), c.Name())
+	}
+	if kingSide && fileOnRank(&s.Board, rank, rookPiece, kingFile+1, 1) < 0 {
+		return fmt.Errorf("chess: setup: %s kingside castling rights require a rook to the king's right", c.Name())
+	}
+	if queenSide && fileOnRank(&s.Board, rank, rookPiece, kingFile-1, -1) < 0 {
+		return fmt.Errorf("chess: setup: %s queenside castling rights require a rook to the king's left", c.Name())
 	}
 	return nil
 }
