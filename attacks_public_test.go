@@ -6,7 +6,7 @@ func TestPublicAttacks(t *testing.T) {
 	// Knight on e4 attacks d6, f6, g5, g3, f2, d2, c3, c5.
 	knight := KnightAttacks(E4)
 	for _, sq := range []Square{D6, F6, G5, G3, F2, D2, C3, C5} {
-		if !Bitboard(bbForSquare(sq)).Intersects(Bitboard(knight)) {
+		if !Bitboard(bbForSquare(sq)).Intersects(knight) {
 			t.Fatalf("expected knight on E4 to attack %s", sq)
 		}
 	}
@@ -25,7 +25,7 @@ func TestPublicAttacks(t *testing.T) {
 	if wp.Popcount() != 2 {
 		t.Fatalf("expected 2 white pawn attacks, got %d", wp.Popcount())
 	}
-	if !Bitboard(bbForSquare(D5)).Intersects(Bitboard(wp)) || !Bitboard(bbForSquare(F5)).Intersects(Bitboard(wp)) {
+	if !Bitboard(bbForSquare(D5)).Intersects(wp) || !Bitboard(bbForSquare(F5)).Intersects(wp) {
 		t.Fatalf("white pawn on E4 should attack D5 and F5, got %s", wp.Draw())
 	}
 
@@ -34,7 +34,7 @@ func TestPublicAttacks(t *testing.T) {
 	if bp.Popcount() != 2 {
 		t.Fatalf("expected 2 black pawn attacks, got %d", bp.Popcount())
 	}
-	if !Bitboard(bbForSquare(D3)).Intersects(Bitboard(bp)) || !Bitboard(bbForSquare(F3)).Intersects(Bitboard(bp)) {
+	if !Bitboard(bbForSquare(D3)).Intersects(bp) || !Bitboard(bbForSquare(F3)).Intersects(bp) {
 		t.Fatalf("black pawn on E4 should attack D3 and F3, got %s", bp.Draw())
 	}
 
