@@ -122,6 +122,7 @@ func (lg legality) filter(p Piece, s1 Square, moves bitboard) bitboard {
 	return moves
 }
 
+//nolint:gocognit,nestif // Runs for every candidate move: extracting the castle tagging costs about 4% on stalemate detection.
 func (lg legality) legal(m Move) (MoveTag, bool) {
 	var tag MoveTag
 	p := lg.pos.board.Piece(m.s1)

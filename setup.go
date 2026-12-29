@@ -428,3 +428,14 @@ func validateChess960SideRights(s *Setup, c Color) error {
 	}
 	return nil
 }
+
+// fileOnRank returns the first file holding p on rank, scanning from file from
+// in direction step (1 or -1), or -1 when there is none.
+func fileOnRank(b *Board, rank Rank, p Piece, from, step int) int {
+	for f := from; f >= 0 && f < 8; f += step {
+		if b.Piece(NewSquare(File(f), rank)) == p {
+			return f
+		}
+	}
+	return -1
+}

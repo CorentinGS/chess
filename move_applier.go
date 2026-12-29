@@ -156,6 +156,8 @@ func computeMoveEffect(b *Board, m Move) moveEffect {
 // king's right (king side) or left (queen side) on the back rank. m.s1 is the
 // king's origin in a castling move. This serves both standard chess (rook on
 // a1/h1/a8/h8) and Chess960 (rook anywhere on the back rank).
+//
+//nolint:gocognit,nestif // Runs on every applied castle: splitting it costs about 1% on SAN decoding.
 func castleRookMove(b *Board, m Move, c Color) (Square, Square) {
 	kingSide := m.HasTag(KingSideCastle)
 	queenSide := m.HasTag(QueenSideCastle)

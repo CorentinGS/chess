@@ -100,6 +100,7 @@ func visitLegalMoves(pos *Position, mode moveGenerationMode, visit func(Move) bo
 	}
 }
 
+//nolint:gocognit // Hottest loop of move generation: splitting it costs 2-4% on ValidMoves and Chess960 perft.
 func visitStandardMoves(pos *Position, mode moveGenerationMode, visit func(Move) bool) bool {
 	var m Move
 	lg := newLegality(pos, mode)
