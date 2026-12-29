@@ -216,20 +216,8 @@ func (f *pgnFramer) next() (PGNRecord, error) {
 			return PGNRecord{}, err
 		}
 		if advance == 0 && token == nil {
-			if f.readErr != nil {
-				// The reader failed and the buffered bytes do not form a
-				// complete record: report the error instead of reading
-				// again, which would spin forever on a failing reader.
-				return PGNRecord{}, f.readErr
-			}
-			if f.eof {
-				return PGNRecord{}, io.EOF
-			}
-			if readErr := f.readMore(); readErr != nil {
-				// The reader failed. Keep the error: the buffered bytes may
-				// still form a complete record, which is returned before the
-				// error is reported.
-				f.readErr = readErr
+			if fillErr := f.fill(); fillErr != nil {
+				return PGNRecord{}, fillErr
 			}
 			continue
 		}
@@ -247,6 +235,27 @@ func (f *pgnFramer) next() (PGNRecord, error) {
 		f.index++
 		return PGNRecord{Index: f.index, Offset: start, Raw: string(token)}, nil
 	}
+}
+
+// fill reads more input after the buffered bytes turned out not to hold a
+// complete record. It returns the error that ends the stream, if there is one.
+func (f *pgnFramer) fill() error {
+	if f.readErr != nil {
+		// The reader failed and the buffered bytes do not form a
+		// complete record: report the error instead of reading
+		// again, which would spin forever on a failing reader.
+		return f.readErr
+	}
+	if f.eof {
+		return io.EOF
+	}
+	if readErr := f.readMore(); readErr != nil {
+		// The reader failed. Keep the error: the buffered bytes may
+		// still form a complete record, which is returned before the
+		// error is reported.
+		f.readErr = readErr
+	}
+	return nil
 }
 
 func (f *pgnFramer) readMore() error {

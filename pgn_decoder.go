@@ -365,69 +365,63 @@ func PGNEvents(r io.Reader, opts ...PGNOption) iter.Seq2[PGNEvent, error] {
 
 func yieldPGNRecordEvents(record PGNRecord, yield func(PGNEvent, error) bool) bool {
 	lex := newPGNLexer(record.Raw)
-	var pending *pgnToken
+	var tok pgnToken
+	// Reading a move consumes the token after it, which is then still to be handled.
+	haveToken := false
 	for {
-		var tok pgnToken
-		if pending != nil {
-			tok = *pending
-			pending = nil
-		} else {
+		if !haveToken {
 			tok = lex.NextToken()
 		}
+		haveToken = false
 		if tok.Type == tokEOF {
 			return yield(PGNEvent{Kind: PGNGameEnd, Index: record.Index, Offset: record.Offset}, nil)
 		}
 		event := PGNEvent{Index: record.Index, Offset: record.Offset}
-		switch tok.Type {
-		case tokTagStart:
-			key := lex.NextToken()
-			val := lex.NextToken()
-			lex.NextToken() // TagEnd
-			if key.Type == tokTagKey && val.Type == tokTagValue {
-				event.Kind = PGNTag
-				event.Name = key.Value
-				event.Value = val.Value
-				if !yield(event, nil) {
-					return false
-				}
-			}
-		case tokCommentStart:
-			comment := collectPGNComment(lex)
-			if comment != "" {
-				event.Kind = PGNComment
-				event.Value = comment
-				if !yield(event, nil) {
-					return false
-				}
-			}
-		case tokNAG:
-			event.Kind = PGNNAG
-			event.NAG = tok.Value
-			if !yield(event, nil) {
-				return false
-			}
-		case tokVariationStart:
-			event.Kind = PGNVariationStart
-			if !yield(event, nil) {
-				return false
-			}
-		case tokVariationEnd:
-			event.Kind = PGNVariationEnd
-			if !yield(event, nil) {
-				return false
-			}
-		default:
-			if isPGNMoveToken(tok.Type) {
-				move, terminator := collectPGNMove(lex, tok)
-				event.Kind = PGNMove
-				event.Move = move
-				if !yield(event, nil) {
-					return false
-				}
-				pending = &terminator
-			}
+		if isPGNMoveToken(tok.Type) {
+			event.Kind = PGNMove
+			event.Move, tok = collectPGNMove(lex, tok)
+			haveToken = true
+		} else if !readPGNEvent(lex, tok, &event) {
+			continue
+		}
+		if !yield(event, nil) {
+			return false
 		}
 	}
+}
+
+// readPGNEvent fills event from the non-move element starting at tok, consuming
+// the rest of it. It reports false when the element yields no event.
+func readPGNEvent(lex *pgnLexer, tok pgnToken, event *PGNEvent) bool {
+	switch tok.Type {
+	case tokTagStart:
+		key := lex.NextToken()
+		val := lex.NextToken()
+		lex.NextToken() // TagEnd
+		if key.Type != tokTagKey || val.Type != tokTagValue {
+			return false
+		}
+		event.Kind = PGNTag
+		event.Name = key.Value
+		event.Value = val.Value
+	case tokCommentStart:
+		comment := collectPGNComment(lex)
+		if comment == "" {
+			return false
+		}
+		event.Kind = PGNComment
+		event.Value = comment
+	case tokNAG:
+		event.Kind = PGNNAG
+		event.NAG = tok.Value
+	case tokVariationStart:
+		event.Kind = PGNVariationStart
+	case tokVariationEnd:
+		event.Kind = PGNVariationEnd
+	default:
+		return false
+	}
+	return true
 }
 
 func collectPGNComment(lex *pgnLexer) string {

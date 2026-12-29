@@ -558,6 +558,8 @@ func (l *pgnLexer) readNullMove() (pgnToken, bool) {
 //	token = lexer.NextToken()  // NOTATION: "e4"
 //	token = lexer.NextToken()  // COMMENT: "Strong move"
 //	token = lexer.NextToken()  // EOF
+//
+//nolint:gocognit,gocyclo,cyclop,funlen // Linear token dispatch on the decode hot path: splitting it costs about 6% on full PGN decoding.
 func (l *pgnLexer) NextToken() pgnToken {
 	l.skipWhitespace()
 

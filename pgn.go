@@ -279,14 +279,10 @@ func (p *pgnParser) parseMoveText() error {
 
 		switch token.Type {
 		case tokMoveNumber:
-			number, err := strconv.ParseUint(token.Value, 10, 32)
-			if err == nil && p.currentMove() != nil {
+			number, parsed, _ := p.consumeMoveNumber()
+			if parsed && p.currentMove() != nil {
 				moveNumber = number
 				ply = int((moveNumber-1)*2 + 1)
-			}
-			p.advance()
-			if p.currentToken().Type == tokDot {
-				p.advance()
 			}
 
 		case tokEllipsis:
@@ -299,25 +295,14 @@ func (p *pgnParser) parseMoveText() error {
 			ply++
 
 		case tokPiece, tokSquare, tokFile, tokKingsideCastle, tokQueensideCastle:
-			move, err := p.parseMove()
-			if err != nil {
+			if err := p.parseAnnotatedMove(moveNumber); err != nil {
 				return err
 			}
-			p.addMove(move, uint(moveNumber))
 			ply++
 
-			// Collect all NAGs and comments that follow the move
-			if err = p.collectMoveAnnotations(); err != nil {
-				return err
-			}
-
 		case tokCommentStart:
-			block, err := p.parseComment()
-			if err != nil {
+			if err := p.attachComment(); err != nil {
 				return err
-			}
-			if current := p.currentMove(); current != nil {
-				current.addCommentBlock(block)
 			}
 
 		case tokVariationStart:
@@ -336,6 +321,41 @@ func (p *pgnParser) parseMoveText() error {
 	return nil
 }
 
+// consumeMoveNumber consumes a move number and the dot that may follow it. It
+// returns the number, whether it parsed, and whether there was a dot.
+func (p *pgnParser) consumeMoveNumber() (uint64, bool, bool) {
+	number, err := strconv.ParseUint(p.currentToken().Value, 10, 32)
+	p.advance()
+	dot := p.currentToken().Type == tokDot
+	if dot {
+		p.advance()
+	}
+	return number, err == nil, dot
+}
+
+// parseAnnotatedMove parses a move, adds it after the current one, and collects
+// all NAGs and comments that follow it.
+func (p *pgnParser) parseAnnotatedMove(moveNumber uint64) error {
+	move, err := p.parseMove()
+	if err != nil {
+		return err
+	}
+	p.addMove(move, uint(moveNumber))
+	return p.collectMoveAnnotations()
+}
+
+// attachComment parses a comment and attaches it to the current move.
+func (p *pgnParser) attachComment() error {
+	block, err := p.parseComment()
+	if err != nil {
+		return err
+	}
+	if current := p.currentMove(); current != nil {
+		current.addCommentBlock(block)
+	}
+	return nil
+}
+
 func (p *pgnParser) parseMove() (Move, error) {
 	data := sanMoveData{
 		piece:     Pawn,
@@ -346,73 +366,8 @@ func (p *pgnParser) parseMove() (Move, error) {
 	if p.currentToken().Type == tokKingsideCastle || p.currentToken().Type == tokQueensideCastle {
 		data.castle = p.currentToken().Value
 		p.advance()
-	} else {
-		// Regular move: piece? disambiguation? capture? square promotion? check?
-		hasPiece := p.currentToken().Type == tokPiece
-		if hasPiece {
-			data.piece = algebraicPieceType(p.currentToken().Value)
-			p.advance()
-		}
-
-		// Optional disambiguation (file, rank, or full origin square)
-		switch p.currentToken().Type {
-		case tokFile:
-			data.originFile = p.currentToken().Value
-			p.advance()
-		case tokRank:
-			data.originRank = p.currentToken().Value
-			p.advance()
-		case tokDisambiguationSquare:
-			if value := p.currentToken().Value; len(value) == 2 {
-				data.originFile = value[:1]
-				data.originRank = value[1:]
-			}
-			p.advance()
-		}
-
-		// Optional capture
-		if p.currentToken().Type == tokCapture {
-			data.capture = true
-			p.advance()
-		}
-
-		// Required destination square
-		if p.currentToken().Type != tokSquare || len(p.currentToken().Value) != 2 {
-			return Move{}, &ParserError{
-				Message:    "expected destination square",
-				tokenType:  p.currentToken().Type,
-				TokenValue: p.currentToken().Value,
-				Position:   p.position,
-			}
-		}
-		destSquare := p.currentToken().Value
-		data.dest = squareFromFileRank(destSquare[0], destSquare[1])
-		p.advance()
-
-		// Promotion with "="
-		if p.currentToken().Type == tokPromotion {
-			p.advance()
-			if p.currentToken().Type != tokPromotionPiece {
-				return Move{}, &ParserError{
-					Message:    "expected promotion piece",
-					tokenType:  p.currentToken().Type,
-					TokenValue: p.currentToken().Value,
-					Position:   p.position,
-				}
-			}
-			data.promotion = algebraicPieceType(p.currentToken().Value)
-			p.advance()
-		} else if p.moveText.Policy() == MoveTextPolicyPGNImport &&
-			!hasPiece &&
-			p.currentToken().Type == tokPiece &&
-			(destSquare[1] == '1' || destSquare[1] == '8') {
-			// Import-only promotion without "=" (e.g., e8Q).
-			v := p.currentToken().Value
-			if v == "Q" || v == "R" || v == "B" || v == "N" {
-				data.promotion = algebraicPieceType(v)
-				p.advance()
-			}
-		}
+	} else if err := p.parsePieceMove(&data); err != nil {
+		return Move{}, err
 	}
 
 	// Optional check/checkmate suffix
@@ -429,6 +384,87 @@ func (p *pgnParser) parseMove() (Move, error) {
 		}
 	}
 	return move, nil
+}
+
+// parsePieceMove reads a move other than castling into data:
+// piece? disambiguation? capture? square promotion?
+func (p *pgnParser) parsePieceMove(data *sanMoveData) error {
+	hasPiece := p.currentToken().Type == tokPiece
+	if hasPiece {
+		data.piece = algebraicPieceType(p.currentToken().Value)
+		p.advance()
+	}
+
+	p.parseDisambiguation(data)
+
+	// Optional capture
+	if p.currentToken().Type == tokCapture {
+		data.capture = true
+		p.advance()
+	}
+
+	// Required destination square
+	if p.currentToken().Type != tokSquare || len(p.currentToken().Value) != 2 {
+		return &ParserError{
+			Message:    "expected destination square",
+			tokenType:  p.currentToken().Type,
+			TokenValue: p.currentToken().Value,
+			Position:   p.position,
+		}
+	}
+	destSquare := p.currentToken().Value
+	data.dest = squareFromFileRank(destSquare[0], destSquare[1])
+	p.advance()
+
+	return p.parsePromotion(data, hasPiece, destSquare[1])
+}
+
+// parseDisambiguation reads the optional origin file, rank, or full square.
+func (p *pgnParser) parseDisambiguation(data *sanMoveData) {
+	switch p.currentToken().Type {
+	case tokFile:
+		data.originFile = p.currentToken().Value
+		p.advance()
+	case tokRank:
+		data.originRank = p.currentToken().Value
+		p.advance()
+	case tokDisambiguationSquare:
+		if value := p.currentToken().Value; len(value) == 2 {
+			data.originFile = value[:1]
+			data.originRank = value[1:]
+		}
+		p.advance()
+	}
+}
+
+// parsePromotion reads the optional promotion of a move to a square on
+// destRank; hasPiece reports whether the move named a piece.
+func (p *pgnParser) parsePromotion(data *sanMoveData, hasPiece bool, destRank byte) error {
+	// Promotion with "="
+	if p.currentToken().Type == tokPromotion {
+		p.advance()
+		if p.currentToken().Type != tokPromotionPiece {
+			return &ParserError{
+				Message:    "expected promotion piece",
+				tokenType:  p.currentToken().Type,
+				TokenValue: p.currentToken().Value,
+				Position:   p.position,
+			}
+		}
+		data.promotion = algebraicPieceType(p.currentToken().Value)
+		p.advance()
+	} else if p.moveText.Policy() == MoveTextPolicyPGNImport &&
+		!hasPiece &&
+		p.currentToken().Type == tokPiece &&
+		(destRank == '1' || destRank == '8') {
+		// Import-only promotion without "=" (e.g., e8Q).
+		v := p.currentToken().Value
+		if v == "Q" || v == "R" || v == "B" || v == "N" {
+			data.promotion = algebraicPieceType(v)
+			p.advance()
+		}
+	}
+	return nil
 }
 
 func (p *pgnParser) parseComment() (CommentBlock, error) {
@@ -568,84 +604,10 @@ func (p *pgnParser) parseVariation(parentMoveNumber uint64, parentPly int) error
 
 	p.game.tree.setCurrent(variationParent)
 
-	moveNumber := parentMoveNumber
-	ply := parentPly
-	isBlackMove := false
-
+	state := variationState{moveNumber: parentMoveNumber, ply: parentPly}
 	for p.currentToken().Type != tokVariationEnd && !p.atEnd() {
-		switch p.currentToken().Type {
-		case tokMoveNumber:
-			num, err := strconv.ParseUint(p.currentToken().Value, 10, 32)
-			if err == nil {
-				moveNumber = num
-				ply = int((moveNumber-1)*2 + 1)
-			}
-			p.advance()
-			if p.currentToken().Type == tokDot {
-				p.advance()
-				isBlackMove = false
-			}
-
-		case tokEllipsis:
-			p.advance()
-			isBlackMove = true
-			ply++
-
-		case tokNullMove:
-			p.addMove(NewNullMove(), uint(moveNumber))
-			p.advance()
-			ply++
-			isBlackMove = !isBlackMove
-
-		case tokVariationStart:
-			if err := p.parseVariation(moveNumber, ply); err != nil {
-				return err
-			}
-
-		case tokCommentStart:
-			block, err := p.parseComment()
-			if err != nil {
-				return err
-			}
-			if current := p.currentMove(); current != nil {
-				current.addCommentBlock(block)
-			}
-
-		case tokNAG:
-			if nagErr := p.currentMove().AddNAG(p.currentToken().Value); nagErr != nil {
-				return &ParserError{
-					Message:    nagErr.Error(),
-					TokenValue: p.currentToken().Value,
-					tokenType:  tokNAG,
-					Position:   p.position,
-				}
-			}
-			p.advance()
-
-		case tokPiece, tokSquare, tokFile, tokKingsideCastle, tokQueensideCastle:
-			if isBlackMove != (p.game.currentPosition().Turn() == Black) {
-				return &ParserError{
-					Message:  "move color mismatch",
-					Position: p.position,
-				}
-			}
-
-			move, err := p.parseMove()
-			if err != nil {
-				return err
-			}
-
-			p.addMove(move, uint(moveNumber))
-			ply++
-			isBlackMove = !isBlackMove
-
-			// Collect all NAGs and comments that follow the move
-			if err = p.collectMoveAnnotations(); err != nil {
-				return err
-			}
-
-		default:
-			p.advance()
+		if err := p.parseVariationToken(&state); err != nil {
+			return err
 		}
 	}
 
@@ -658,6 +620,74 @@ func (p *pgnParser) parseVariation(parentMoveNumber uint64, parentPly int) error
 
 	p.advance() // consume )
 
+	return nil
+}
+
+// variationState tracks the move numbering while reading a variation.
+type variationState struct {
+	moveNumber  uint64
+	ply         int
+	isBlackMove bool
+}
+
+// parseVariationToken consumes the next element of a variation.
+func (p *pgnParser) parseVariationToken(state *variationState) error {
+	switch p.currentToken().Type {
+	case tokMoveNumber:
+		number, parsed, dot := p.consumeMoveNumber()
+		if parsed {
+			state.moveNumber = number
+			state.ply = int((number-1)*2 + 1)
+		}
+		if dot {
+			state.isBlackMove = false
+		}
+
+	case tokEllipsis:
+		p.advance()
+		state.isBlackMove = true
+		state.ply++
+
+	case tokNullMove:
+		p.addMove(NewNullMove(), uint(state.moveNumber))
+		p.advance()
+		state.ply++
+		state.isBlackMove = !state.isBlackMove
+
+	case tokVariationStart:
+		return p.parseVariation(state.moveNumber, state.ply)
+
+	case tokCommentStart:
+		return p.attachComment()
+
+	case tokNAG:
+		if nagErr := p.currentMove().AddNAG(p.currentToken().Value); nagErr != nil {
+			return &ParserError{
+				Message:    nagErr.Error(),
+				TokenValue: p.currentToken().Value,
+				tokenType:  tokNAG,
+				Position:   p.position,
+			}
+		}
+		p.advance()
+
+	case tokPiece, tokSquare, tokFile, tokKingsideCastle, tokQueensideCastle:
+		if state.isBlackMove != (p.game.currentPosition().Turn() == Black) {
+			return &ParserError{
+				Message:  "move color mismatch",
+				Position: p.position,
+			}
+		}
+
+		if err := p.parseAnnotatedMove(state.moveNumber); err != nil {
+			return err
+		}
+		state.ply++
+		state.isBlackMove = !state.isBlackMove
+
+	default:
+		p.advance()
+	}
 	return nil
 }
 
