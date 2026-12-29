@@ -1,3 +1,5 @@
+![chess: a Go chess library](assets/banner.png)
+
 # Chess — Go (Golang) chess library
 
 [![pkg.go.dev](https://pkg.go.dev/badge/github.com/corentings/chess/v3.svg)](https://pkg.go.dev/github.com/corentings/chess/v3)
@@ -15,9 +17,11 @@
 - Legal **move generation** via [bitboards](https://chessprogramming.org/Bitboards)
 - **PGN** encode/decode, plus a streaming **PGNDecoder** for large game databases
 - **FEN** encode/decode for board positions
+- **Chess960** (Fischer Random): all 960 starting positions, castling, FEN, PGN, and UCI
 - **UCI** client to drive engines like [Stockfish](https://stockfishchess.org/)
-- **Opening book** exploration (ECO — Encyclopaedia of Chess Openings)
-- SVG board **image generation**
+- **Opening** classification (ECO — Encyclopaedia of Chess Openings)
+- **Polyglot** opening books
+- Board **image generation**: SVG and animated GIF
 - **Notations**: Algebraic (SAN), Long Algebraic, and UCI
 - Checkmate, stalemate, repetition, and draw detection
 - **Variations** support in the move tree
@@ -40,10 +44,10 @@
   - [Outcome](#outcome)
   - [PGN](#pgn)
   - [FEN](#fen)
-  - [Notations](#notations)
+  - [Move Text Codecs](#move-text-codecs)
   - [Moves](#moves)
 - [Perft](#perft)
-- [Variation Tree](#variation-tree)
+- [Move Tree](#move-tree)
 - [Performance](#performance)
   - [Benchmarks](#benchmarks)
 
@@ -57,16 +61,15 @@ well tested and optimized for performance.
 
 ## Recent Updates
 
-**Comprehensive Move Validation**: All move methods now properly validate moves according to chess rules, returning
-descriptive errors for invalid moves. This ensures consistent game correctness across all move APIs.
+**v3 is in beta**: its API can still change before v3.0.0. v2 is the stable version. The main changes since v2 are:
 
-**Performance Options**: Added unsafe variants for high-performance scenarios:
+- `Move` is a small value; the `MoveTree` holds variations, comments, and NAGs.
+- Chess960 support in FEN, PGN, move generation, and UCI.
+- Streaming PGN decoding with `PGNGames`, `PGNRecords`, and `PGNEvents`.
+- Built-in `Perft` and `Divide`, public bitboards, and attack queries.
+- Polyglot books in their own `polyglot` package.
 
-- `UnsafeMove()` - ~1.5x faster than `Move()`
-- `UnsafeMoveText()` - ~1.1x faster than `MoveText()`
-
-**API Consistency**: Refactored move methods for clear validation behavior and consistent performance options across all
-move APIs.
+See [CHANGELOG.md](CHANGELOG.md) for every change and [MIGRATION.md](MIGRATION.md) to upgrade from v2.
 
 ## Why I Forked
 
@@ -113,8 +116,9 @@ If you have ideas or want to help make this package more robust and widely usabl
 | Package     | Docs Link                                     | Description                                                                            |
 |-------------|-----------------------------------------------|----------------------------------------------------------------------------------------|
 | **chess**   | [corentings/chess](README.md)                 | Move generation, serialization / deserialization, turn management, checkmate detection |
-| **image**   | [corentings/chess/image](image/README.md)     | SVG chess board image generation                                                       |
+| **image**   | [corentings/chess/image](image/README.md)     | SVG and animated GIF chess board image generation                                      |
 | **opening** | [corentings/chess/opening](opening/README.md) | Opening book interactivity                                                             |
+| **polyglot** | [pkg.go.dev](https://pkg.go.dev/github.com/corentings/chess/v3/polyglot) | Polyglot opening books                                      |
 | **uci**     | [corentings/chess/uci](uci/README.md)         | Universal Chess Interface client                                                       |
 
 ## Installation
@@ -146,7 +150,7 @@ func main() {
 		// select a random move
 		moves := game.LegalMoves()
 		move := moves[rand.Intn(len(moves))]
-		if err := game.Move(move, nil); err != nil {
+		if _, err := game.Move(move, nil); err != nil {
 			panic(err) // Should not happen with valid moves
 		}
 	}
@@ -207,7 +211,7 @@ func main() {
 			panic(err)
 		}
 		move := eng.SearchResults().BestMove
-		if err := game.Move(move, nil); err != nil {
+		if _, err := game.Move(move, nil); err != nil {
 			panic(err)
 		}
 	}
@@ -231,9 +235,9 @@ The library offers two move execution methods to balance safety and performance:
 ```go
 game := chess.NewGame()
 moves := game.LegalMoves()
-err := game.Move(moves[0], nil)
+_, err := game.Move(moves[0], nil)
 if err != nil {
-// Handle invalid move error
+	// Handle invalid move error
 }
 ```
 
@@ -243,9 +247,9 @@ if err != nil {
 game := chess.NewGame()
 moves := game.LegalMoves()
 // Only use when you're certain the move is valid
-err := game.UnsafeMove(moves[0], nil)
+_, err := game.UnsafeMove(moves[0], nil)
 if err != nil {
-// Handle error (should not occur with valid moves)
+	// Handle error (should not occur with valid moves)
 }
 ```
 
@@ -253,9 +257,9 @@ if err != nil {
 
 ```go
 game := chess.NewGame()
-err := game.MoveText("e4", chess.SAN(), nil)
+_, err := game.MoveText("e4", chess.SAN(), nil)
 if err != nil {
-// Handle invalid move or notation error
+	// Handle invalid move or notation error
 }
 ```
 
@@ -264,9 +268,9 @@ if err != nil {
 ```go
 game := chess.NewGame()
 // Only use when you're certain the move is valid
-err := game.UnsafeMoveText("e2e4", chess.UCI(), nil)
+_, err := game.UnsafeMoveText("e2e4", chess.UCI(), nil)
 if err != nil {
-// Handle notation parsing error (should not occur with valid notation)
+	// Handle notation parsing error (should not occur with valid notation)
 }
 ```
 
@@ -293,8 +297,8 @@ MoveText accepts move text using an explicit codec:
 
 ```go
 game := chess.NewGame()
-if err := game.MoveText("e4", chess.SAN(), nil); err != nil {
-// handle error
+if _, err := game.MoveText("e4", chess.SAN(), nil); err != nil {
+	// handle error
 }
 ```
 
@@ -306,29 +310,20 @@ execution and returns descriptive errors for invalid moves:
 ```go
 game := chess.NewGame()
 
-// Get valid moves from current position
+// A move from the list of legal moves always succeeds
 legalMoves := game.LegalMoves()
-if len(legalMoves) > 0 {
-// This will succeed - move is known to be valid
-if err := game.Move(legalMoves[0], nil); err != nil {
-fmt.Println("Move failed:", err)
-} else {
-fmt.Println("Move succeeded")
-}
+if _, err := game.Move(legalMoves[0], nil); err != nil {
+	fmt.Println("Move failed:", err)
 }
 
-// Using notation parsing with validation
-if err := game.MoveText("e4", chess.SAN(), nil); err != nil {
-fmt.Println("Move failed:", err)
-} else {
-fmt.Println("e4 move succeeded")
+// Move text is checked too; it is Black's turn
+if _, err := game.MoveText("e5", chess.SAN(), nil); err != nil {
+	fmt.Println("Move failed:", err)
 }
 
-// Invalid notation will be caught
-if err := game.MoveText("e5", chess.SAN(), nil); err != nil {
-fmt.Println("Move failed:", err)
-// Output: Move failed: [invalid move error]
-}
+// White has no pawn that can reach e5
+_, err := game.MoveText("e5", chess.SAN(), nil)
+fmt.Println(errors.Is(err, chess.ErrIllegalMove)) // true
 ```
 
 For scenarios requiring maximum performance where moves are already validated:
@@ -339,13 +334,14 @@ game := chess.NewGame()
 // Option 1: Using Move structs directly (~1.5x faster)
 legalMoves := game.LegalMoves()
 selectedMove := legalMoves[0] // We know this is valid
-if err := game.UnsafeMove(selectedMove, nil); err != nil {
-panic(err) // Should not happen with pre-validated moves
+if _, err := game.UnsafeMove(selectedMove, nil); err != nil {
+	panic(err) // Should not happen with pre-validated moves
 }
 
-// Option 2: Using notation (~1.1x faster)  
-if err := game.UnsafeMoveText("e4", chess.SAN(), nil); err != nil {
-panic(err) // Should not happen with valid notation/moves
+// Option 2: Using fully specified move text such as UCI (~1.1x faster).
+// SAN needs the legal moves to be resolved, so UnsafeMoveText rejects it.
+if _, err := game.UnsafeMoveText("e7e5", chess.UCI(), nil); err != nil {
+	panic(err) // Should not happen with valid notation/moves
 }
 ```
 
@@ -866,8 +862,7 @@ are intended for debugging, not for chess notation.
 
 The package's Perft tests verify six canonical positions from
 [chessprogramming.org/Perft_Results](https://www.chessprogramming.org/Perft_Results)
-through depth 4–6. For a side-by-side performance comparison against another
-Go chess library, see [`benchcmp/perft/`](./benchcmp/perft/).
+through depth 4–6.
 
 ## Move Tree
 

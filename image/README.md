@@ -2,7 +2,7 @@
 
 ## Introduction
 
-**image** is a chess image utility that converts board positions into [SVG](https://en.wikipedia.org/wiki/Scalable_Vector_Graphics), or Scalable Vector Graphics, images. The package has no external dependencies; SVG is written directly to an `io.Writer`.
+**image** is a chess image utility that converts board positions into [SVG](https://en.wikipedia.org/wiki/Scalable_Vector_Graphics), or Scalable Vector Graphics, images and animated GIFs. SVG is written directly to an `io.Writer`; [oksvg](https://github.com/srwiley/oksvg) and [rasterx](https://github.com/srwiley/rasterx) rasterize the pieces for GIF output.
 
 ### Piece Set
 
@@ -89,9 +89,36 @@ if err := image.SVG(f, pos, &image.SVGOptions{
 }
 ```
 
+### Animated GIF
+
+`GIF` writes an animation with one frame per position. The delay between frames is in hundredths of a second; this example uses 50 (half a second). The animation loops forever.
+
+```go
+game := chess.NewGame()
+for _, move := range []string{"e4", "e5", "Nf3", "Nc6"} {
+    if _, err := game.MoveText(move, chess.SAN(), nil); err != nil {
+        log.Fatal(err)
+    }
+}
+
+f, err := os.Create("game.gif")
+if err != nil {
+    log.Fatal(err)
+}
+defer f.Close()
+
+if err := image.GIF(f, game.Positions(), 50, nil); err != nil {
+    log.Fatal(err)
+}
+```
+
+`GIF` takes the same `SVGOptions` as `SVG`. Marks apply to every frame. `SquareSize` can be at most 8191, the limit of the GIF format.
+
 ### Errors
 
 `SVG` returns a non-nil error when the writer is nil (`image: nil writer`), when the position is nil or has no board (`image: nil position`), or when an underlying write fails. The first write error is returned unchanged.
+
+`GIF` checks its input before writing: it rejects a nil writer, an empty list, a nil position, a delay outside 0 to 65535, and a `SquareSize` that is too large. Encoding errors wrap the writer's error.
 
 ## Example Program
 
@@ -103,8 +130,8 @@ import (
     "log"
     "os"
 
-    "github.com/corentings/chess"
-    "github.com/corentings/chess/image"
+    "github.com/corentings/chess/v3"
+    "github.com/corentings/chess/v3/image"
 )
 
 func main() {

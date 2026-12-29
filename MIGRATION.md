@@ -63,7 +63,7 @@ for _, m := range game.Moves() {
 
 // v3
 for _, node := range game.MoveTree().MainLine() {
-    fmt.Println(node.Position().Turn()) // Position() replays via tree cursor (ADR-018)
+    fmt.Println(node.Position().Turn()) // Position() replays via tree cursor 
 }
 ```
 
@@ -74,6 +74,36 @@ for _, node := range game.MoveTree().MainLine() {
 `node.AddComment(text)`, `node.NAGs()`, and `node.Parent()`
 for variation traversal.
 
+The v2 `Game` and `Move` methods that read or edited the tree moved:
+
+| v2 | v3 |
+|---|---|
+| `Game.GetRootMove()` | `Game.MoveTree().Root()` |
+| `Game.CurrentPosition()` | `Game.Position()`; `MoveTree().Peek()` reads it without a copy |
+| `Game.AddVariation(parent, move)` | `MoveTree().AddVariation(parent, move) (*MoveNode, error)`, which checks the move |
+| `Game.Variations(move)` | `node.Variations()` |
+| `Game.GoBack()`, `Game.GoForward()` | `MoveTree().GoBack()`, `MoveTree().GoForward()` |
+| `Game.NavigateToMainLine()` | `MoveTree().GoToStart()`, then `GoForward()` |
+| `Game.Comments()` | `node.Comments()` for each node |
+| `Game.MoveHistory()`, `MoveHistory` | the nodes of `MoveTree().MainLine()`, see below |
+| `Move.NAG()`, `Move.SetNAG(nag)` | `node.NAGs()`, `node.SetNAGs(nags) error`, `node.AddNAG(nag) error` |
+| `Move.AddTag(tag)` | `Move.WithTag(tag) Move`, which returns a copy |
+| `PushMoveOptions.ForceMainline` | `MoveInsertOptions.PromoteToMainLine` |
+
+Each `MoveNode` gives what a v2 `MoveHistory` entry held:
+
+```go
+// v2
+for _, h := range game.MoveHistory() {
+	fmt.Println(h.PrePosition, h.Move, h.PostPosition, h.Comments)
+}
+
+// v3
+for _, node := range game.MoveTree().MainLine() {
+	fmt.Println(node.Parent().Position(), node.Move(), node.Position(), node.Comments())
+}
+```
+
 ## Notation APIs moved to move text codecs
 
 v3 removes the old notation structs and game notation methods. Use
@@ -83,6 +113,7 @@ v3 removes the old notation structs and game notation methods. Use
 - PGN import leniency -> `chess.PGNImportSAN()`
 - `LongAlgebraicNotation{}` -> `chess.LongAlgebraic()`
 - `UCINotation{}` -> `chess.UCI()`
+- `Notation`, `Encoder`, and `Decoder` -> `chess.MoveTextCodec`
 - `Game.PushMove(san, opts)` -> `Game.MoveText(san, chess.SAN(), opts)`
 - `Game.PushNotationMove(text, notation, opts)` -> `Game.MoveText(text, codec, opts)`
 - `Game.UnsafePushNotationMove(text, notation, opts)` -> `Game.UnsafeMoveText(text, codec, opts)`
@@ -135,6 +166,23 @@ image.SVG(w, board, image.Perspective(chess.Black))
 image.SVG(w, game.Position(), &image.SVGOptions{Perspective: chess.Black})
 ```
 
+| v2 option | v3 `SVGOptions` field |
+|---|---|
+| `image.SquareColors(light, dark)` | `LightSquare`, `DarkSquare` |
+| `image.MarkSquares(color, squares...)` | `Marks`, a map from square to color |
+| `image.Perspective(color)` | `Perspective` |
+
+`image.GIF` changes the same way: it takes positions instead of boards, and an
+`*SVGOptions`:
+
+```go
+// v2
+image.GIF(w, boards, 50, image.Perspective(chess.Black))
+
+// v3
+image.GIF(w, game.Positions(), 50, &image.SVGOptions{Perspective: chess.Black})
+```
+
 `SVGOptions` exposes `SquareSize` (squares are no longer fixed at 45px). Piece
 SVGs are embedded with `//go:embed` and cached at init.
 
@@ -174,7 +222,9 @@ v3 uses the chess term *legal* for every move list, matching `IsLegal` and
 | v2 | v3 |
 |---|---|
 | `Game.ValidMoves()` / `Position.ValidMoves()` | `LegalMoves()` |
-| _(none)_ | `Position.LegalMovesSeq() iter.Seq[Move]` |
+| `for m := range pos.ValidMovesIter` | `for m := range pos.LegalMovesSeq()` |
+| `Position.ValidMovesUnsafe()` | `Position.LegalMovesSeq()`, which does not allocate once cached |
+| `Game.UnsafeMoves()` / `Position.UnsafeMoves()`, only the illegal moves | `Position.PseudoLegalMoves()` without those that pass `IsLegal` |
 | _(none)_ | `Position.LegalMovesFast()`, legal moves without the `Check` tag |
 | _(none)_ | `Position.PseudoLegalMoves()`, every pseudo-legal move; filter with `IsLegal` |
 
@@ -217,10 +267,12 @@ listed:
 | `func(*Game)` options | `GameOption` (`FEN`, `Ignore*Draw` return it) |
 | `func(*Engine)` options, `uci.Debug` | `uci.EngineOption`, `uci.Debug()` |
 | `Engine.Getpid()` | `Engine.Pid()` |
-| `uci.Cmd` with `Handle` and `LockRequired` | `uci.Cmd` is `String()` + `IsDone(line)`; custom commands need only those |
+| `uci.Cmd` with `ProcessResponse` (v2) or `Handle` and `LockRequired` (betas) | `uci.Cmd` is `String()` + `IsDone(line)`; custom commands need only those |
 | `Position.Ply()` (1 at the start) | `Position.Ply()` (0 at the start, like `MoveNode.Ply()`) |
 | _(none)_ | `Position.FullMoveNumber()` |
 | `Move.S1()`, `Move.S2()`, `Move.Promo()` | `Move.From()`, `Move.To()`, `Move.Promotion()` |
+| `Position.ChangeTurn()`, which changed the position | `NewPosition(pos.Setup().SwapTurn())`, which returns a new one |
+| `UnknownOutcome` | `NoOutcome` |
 | `Position.Status()` | `Position.Method()`, like `Game.Method()` |
 | `Game.SetOutcomeMethod(OutcomeMethodPair{o, m})` | `Game.SetOutcome(o, m)` |
 | `ValidateSAN(s)` | `SAN().ValidateSyntax(s)` |
@@ -257,6 +309,9 @@ These v2 exports have no direct v3 equivalent under the same name:
 | `PieceTypeFromByte(b)` | `ParsePieceTypeFromByte(b) (PieceType, error)` |
 | `GetPolyglotHashes()` | _(removed)_; see [Hashing](#hashing) |
 | `NewScanner` / `Scanner.HasNext` / `Scanner.ParseNext` | `PGNGames(r, opts...)`, `NewPGNDecoder(r, opts...).Decode()`, or `ParsePGN(r)` for a single game |
+| `Scanner.LastError()` | _(removed)_; the decoders return read errors |
+| `ScannerOpts`, `ScannerOption`, `WithScannerBufferSize(n)` | _(removed)_; the decoders have no game size limit. Options are `PGNOption` values. |
+| `Scanner.ScanGame()` | `PGNRecords(ctx, r)`, which yields undecoded games |
 | `GameScanned`, `TokenizeGame`, `NewParser(tokens).Parse()` | _(removed)_; the PGN parser is internal. Use the decoders above. |
 | `WithExpandVariations()` | `WithPGNExpandVariations()` |
 | `NewLexer`, `Lexer`, `Token`, `TokenType` and its constants | _(removed)_; the PGN lexer is internal. Use `PGNEvents` for token-level access to moves, comments and tags. |

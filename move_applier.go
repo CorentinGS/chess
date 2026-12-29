@@ -19,8 +19,7 @@ package chess
 // updateHash is called while pos still holds pre-move state, so its reads of
 // pos.board / pos.hash / pos.castleRights / pos.enPassantSquare are the
 // pre-move values; ncr, ep, and eff carry the post-move bookkeeping and the
-// physical descriptor. See docs/adr/0001-single-move-application-core.md and
-// docs/adr/0017-zobrist-hash-consolidation.md.
+// physical descriptor. See ADR-0001 and ADR-0017.
 
 // nullUpdate returns a new position that is identical to the receiver except
 // for the side to move, the half-move clock, the full-move clock, and the

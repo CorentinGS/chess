@@ -21,7 +21,7 @@ Engine's Run method takes commands that implement the **Cmd** interface.  Here i
 | uci  | CmdUCI  | tell engine to use the uci  |
 | isready  | CmdIsReady  | this command can be used to wait for the engine to be ready again or to ping the engine to find out if it is still alive|
 | setoption  | CmdSetOption  | this is sent to the engine when the user wants to change the internal parameters  |
-| ucinewgame  | CmdNewGame  | this is sent to the engine when the next search (started with "position" and "go") will be from a different game.  |
+| ucinewgame  | CmdUCINewGame  | this is sent to the engine when the next search (started with "position" and "go") will be from a different game.  |
 | position  | CmdPosition  | set up the position described in fenstring on the internal board and play the moves on the internal chess board.  |
 | go  | CmdGo  | start calculating on the current position set up with the "position" command.  |
 | stop  | CmdStop  | stop calculating as soon as possible  |
@@ -37,8 +37,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/corentings/chess"
-	"github.com/corentings/chess/uci"
+	"github.com/corentings/chess/v3"
+	"github.com/corentings/chess/v3/uci"
 )
 
 func main() {
@@ -49,7 +49,7 @@ func main() {
 	}
 	defer eng.Close()
 	// initialize uci with new game
-	if err := eng.Run(uci.CmdUCI, uci.CmdIsReady, uci.CmdUCINewGame); err != nil {
+	if err := eng.Run(uci.CmdUCI{}, uci.CmdIsReady{}, uci.CmdUCINewGame{}); err != nil {
 		panic(err)
 	}
 	// have stockfish play speed chess against itself (10 msec per move)
@@ -61,7 +61,7 @@ func main() {
 			panic(err)
 		}
 		move := eng.SearchResults().BestMove
-		if err := game.Move(move); err != nil {
+		if _, err := game.Move(move, nil); err != nil {
 			panic(err)
 		}
 	}

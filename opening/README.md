@@ -16,8 +16,8 @@ package main
 import (
     "fmt"
 
-    "github.com/corentings/chess"
-    "github.com/corentings/chess/opening"
+    "github.com/corentings/chess/v3"
+    "github.com/corentings/chess/v3/opening"
 )
 
 func main(){
@@ -26,7 +26,10 @@ func main(){
 	g.MoveText("e6", chess.SAN(), nil)
 
 	// print French Defense
-	book := opening.NewBookECO()
+	book, err := opening.DefaultBook()
+	if err != nil {
+		panic(err)
+	}
 	o := book.Find(g.Moves())
 	fmt.Println(o.Title())
 }

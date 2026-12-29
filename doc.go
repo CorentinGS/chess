@@ -86,7 +86,7 @@ stream), and written by Game.String and Game.WritePGN.
 
   - opening: ECO opening classification.
   - polyglot: Polyglot opening books, keyed by Position.ZobristHash.
-  - image: SVG board rendering.
+  - image: SVG and animated GIF board rendering.
   - uci: driving UCI engines such as Stockfish.
 */
 package chess
