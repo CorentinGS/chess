@@ -20,7 +20,11 @@ func (sq Square) Rank() Rank {
 	return Rank(sq / numOfSquaresInRow)
 }
 
+// String returns the square's name, for example "e4", or "-" for NoSquare.
 func (sq Square) String() string {
+	if sq < A1 || sq > H8 {
+		return "-"
+	}
 	return sq.File().String() + sq.Rank().String()
 }
 

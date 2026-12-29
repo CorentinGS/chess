@@ -1,6 +1,8 @@
 package chess_test
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/corentings/chess/v3"
@@ -58,6 +60,17 @@ func TestSquare_StringRoundTrip(t *testing.T) {
 				t.Errorf("ParseSquare(%q) = %v, want %v", sq.String(), got, sq)
 			}
 		})
+	}
+}
+
+func TestNoSquare_String(t *testing.T) {
+	t.Parallel()
+	if got := chess.NoSquare.String(); got != "-" {
+		t.Errorf("NoSquare.String() = %q, want %q", got, "-")
+	}
+	setup := chess.InitialSetup()
+	if got := fmt.Sprintf("%+v", setup); strings.Contains(got, "PANIC") {
+		t.Errorf("printing a setup without an en passant square panics: %s", got)
 	}
 }
 
