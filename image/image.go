@@ -1,4 +1,4 @@
-// Package image renders chess positions as SVG images.
+// Package image renders chess positions as SVG images and animated GIFs.
 //
 // The package embeds a single piece set in internal/pieces (one SVG per
 // color and piece type: wK, wQ, wR, wB, wN, wP, bK, ...). The set is fixed:
@@ -38,7 +38,7 @@ var piecesFS embed.FS
 
 var pieceSVGs = loadPieceSVGs()
 
-// SVGOptions customizes SVG rendering.
+// SVGOptions customizes SVG and GIF rendering.
 // Zero-valued fields use defaults.
 type SVGOptions struct {
 	LightSquare     color.Color
@@ -145,10 +145,7 @@ func (r *svgRenderer) renderCoordinates(x, y, rankIndex, fileIndex, lastRank int
 	if isDarkSquare(sq) {
 		textColor = r.opts.lightSquare
 	}
-	fontSize := r.opts.squareSize * 11 / defaultSquareSize
-	if fontSize < 1 {
-		fontSize = 1
-	}
+	fontSize := coordinateFontSize(r.opts.squareSize)
 	if fileIndex == 0 {
 		r.writef(`<text class="coordinate rank" x="%d" y="%d" font-size="%d" fill="%s">%s</text>`+"\n",
 			x+r.opts.squareSize/20, y+r.opts.squareSize*5/20, fontSize, colorToHex(textColor), sq.Rank().String())
@@ -171,6 +168,10 @@ func (r *svgRenderer) writef(format string, args ...any) {
 		return
 	}
 	_, r.err = fmt.Fprintf(r.w, format, args...)
+}
+
+func coordinateFontSize(squareSize int) int {
+	return max(squareSize*11/defaultSquareSize, 1)
 }
 
 func normalizeSVGOptions(opts *SVGOptions) svgOptions {

@@ -3,7 +3,19 @@ All notable changes to this project will be documented in this file. See [conven
 
 ## Unreleased
 
+#### Features
+- add `image.GIF()`, which writes an animated GIF from a list of positions. It
+  takes the same `SVGOptions` as `image.SVG()`. The `image` package now depends
+  on `oksvg`, `rasterx` and `golang.org/x/image`.
+
+#### Dependencies
+- the module now requires Go 1.26.
+
+#### Documentation
+- fix the examples of the README files, and complete MIGRATION.md.
+
 #### Fixes
+- fix the invalid fill color of the black queen and rook SVGs.
 - PGN decoding: a reader that fails mid-stream now returns its error instead
   of looping forever; `PGNDecoder.Decode`, `PGNGames` and `PGNRecords`
   surface the read failure to the caller.
@@ -122,6 +134,26 @@ All notable changes to this project will be documented in this file. See [conven
 - add `MoveNode.RemoveCommand` and `MoveNode.SetCommentBlocks`.
 - `ApplyInPlace` is now covered by equivalence tests against `Update`.
 
+## v2.7.0 - 2026-12-28
+#### Features
+- add `image.GIF()` to write animated GIFs from a sequence of boards (#131).
+- add `WithScannerBufferSize()` to scan games larger than the default 64 KiB token limit (#133).
+- add `Scanner.LastError()` to report read errors that end a scan (#129).
+#### Bug Fixes
+- scan every game of a PGN file whose games have no tags (#134).
+- stop dropping a game without tags when a comment containing a digit precedes it, and fix a panic when the buffered input ends with `1` (#147).
+- fix the invalid fill color of the black queen and rook SVGs (#131).
+#### Documentation
+- add contributing guidelines (#149) and a README banner (#142).
+#### Dependencies
+- the module now requires Go 1.26 and adds `oksvg`, `rasterx` and `golang.org/x/image` for GIF output.
+
+- - -
+## v2.6.1 - 2026-10-17
+#### Bug Fixes
+- stop writing alternatives to a variation's next move twice in PGN output, which produced PGN that could not be re-parsed (#104).
+
+- - -
 ## v2.6.0 - 2026-08-17
 #### Features
 - add `Board.AttacksFrom()` for piece attack-map queries (#126).
@@ -183,7 +215,7 @@ All notable changes to this project will be documented in this file. See [conven
 
 ## v3.0.0-beta.1 - 2026-06-19
 
-v3 is a major redesign implementing [RFC-001](docs/adr/RFC-001-v3-redesign.md).
+v3 is a major redesign implementing RFC-001.
 See [MIGRATION.md](MIGRATION.md) for a detailed guide to upgrading from v2.
 
 #### Breaking Changes
