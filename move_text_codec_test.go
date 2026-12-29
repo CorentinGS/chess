@@ -162,3 +162,60 @@ func TestMoveTextCodecDecodeRaw(t *testing.T) {
 		t.Fatalf("SAN DecodeRaw() error = %v, want ErrMoveTextUnsupportedRawDecode", err)
 	}
 }
+
+// Every codec must read back the text it writes.
+func TestMoveTextCodec_RoundTrip(t *testing.T) {
+	fens := []string{
+		"rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+		// Captures, castling, en passant and promotions.
+		"r1n1k2r/pP1pqpb1/b3pnp1/2pPN3/1p2P3/2N2Q1p/PP1BBPPP/R3K2R w KQkq c6 0 2",
+		"r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R b KQkq - 0 1",
+		// Queens that need their file, their rank or both to be told apart.
+		"7k/8/8/8/4Q2Q/8/8/K6Q w - - 0 1",
+	}
+	for _, codec := range []chess.MoveTextCodec{chess.SAN(), chess.PGNImportSAN(), chess.LongAlgebraic(), chess.UCI()} {
+		t.Run(codec.String(), func(t *testing.T) {
+			for _, fen := range fens {
+				pos, err := chess.ParseFEN(fen)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, move := range pos.LegalMoves() {
+					text, err := codec.Encode(pos, move)
+					if err != nil {
+						t.Fatalf("Encode(%v): %v", move, err)
+					}
+					got, err := codec.Decode(pos, text)
+					if err != nil {
+						t.Errorf("Decode(%q) in %s: %v", text, fen, err)
+					} else if got != move {
+						t.Errorf("Decode(%q) = %v, want %v", text, got, move)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestLongAlgebraic_DecodeRejects(t *testing.T) {
+	const twoKnights = "4k3/8/8/8/8/5N2/8/1N2K3 w - - 0 1"
+	tests := []struct {
+		name, fen, text string
+	}{
+		{"ambiguous without origin", twoKnights, "Nd2"},
+		{"wrong origin", twoKnights, "Nc3d2"},
+		{"illegal destination", twoKnights, "Nb1b2"},
+		{"capture on empty square", twoKnights, "Nb1xd2"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			pos, err := chess.ParseFEN(tt.fen)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if move, err := chess.LongAlgebraic().Decode(pos, tt.text); !errors.Is(err, chess.ErrIllegalMove) {
+				t.Errorf("Decode(%q) = %v, %v, want ErrIllegalMove", tt.text, move, err)
+			}
+		})
+	}
+}

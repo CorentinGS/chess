@@ -16,6 +16,9 @@ All notable changes to this project will be documented in this file. See [conven
 
 #### Fixes
 - fix the invalid fill color of the black queen and rook SVGs.
+- `LongAlgebraic` decoding accepts the full origin square of piece moves, such
+  as `Ng1f3`; it rejected most of the moves that it encodes itself.
+- `NoSquare.String()` returns `-` instead of panicking.
 - PGN decoding: a reader that fails mid-stream now returns its error instead
   of looping forever; `PGNDecoder.Decode`, `PGNGames` and `PGNRecords`
   surface the read failure to the caller.

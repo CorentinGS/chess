@@ -435,7 +435,12 @@ func (longAlgebraicNotation) Decode(pos *Position, s string) (Move, error) {
 	if s == "0000" {
 		return NewNullMove(), nil
 	}
-	return decodeSANText(pos, s, true)
+	// The origin square is part of the notation, not a disambiguation that
+	// strict SAN would reject as redundant. Text without a full origin keeps
+	// the strict SAN rules, so an ambiguous move is still an error.
+	_, err := decodeRawLongAlgebraic(s)
+	hasOrigin := err == nil
+	return decodeSANText(pos, s, !hasOrigin)
 }
 
 func getCheckChar(pos *Position, move Move) string {

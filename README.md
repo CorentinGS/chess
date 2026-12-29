@@ -718,7 +718,7 @@ game.MoveText("f2f3", chess.LongAlgebraic(), nil)
 game.MoveText("e7e5", chess.LongAlgebraic(), nil)
 game.MoveText("g2g4", chess.LongAlgebraic(), nil)
 game.MoveText("Qd8h4", chess.LongAlgebraic(), nil)
-fmt.Println(game) // 1.f2f3 e7e5 2.g2g4 Qd8h4#  0-1
+fmt.Println(game) // 1. f3 e5 2. g4 Qh4# 0-1
 ```
 
 #### UCI Notation
