@@ -3,6 +3,9 @@ All notable changes to this project will be documented in this file. See [conven
 
 ## Unreleased
 
+#### Breaking Changes
+- rename `image.SVGOptions` to `image.Options`, since `image.GIF()` takes it too.
+
 - - -
 ## v3.0.0-beta.6 - 2026-12-31
 

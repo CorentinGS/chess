@@ -50,7 +50,7 @@ func TestGIFUsesChangedFrameBounds(t *testing.T) {
 // Drawing only the changed squares must give the same board as drawing it all.
 func TestGIFIncrementalFrameMatchesFullFrame(t *testing.T) {
 	positions := positionsAfter(t, "e2e4", "d7d5", "e4d5", "g8f6", "f1b5", "c7c6", "g1f3", "c6b5", "e1g1")
-	opts := &SVGOptions{Marks: map[chess.Square]color.Color{chess.E4: color.RGBA{R: 255, A: 255}}}
+	opts := &Options{Marks: map[chess.Square]color.Color{chess.E4: color.RGBA{R: 255, A: 255}}}
 	frames := compositeGIFFrames(encodeGIF(t, positions, opts))
 	for i, pos := range positions {
 		full := compositeGIFFrames(encodeGIF(t, []*chess.Position{pos}, opts))[0]
@@ -66,13 +66,13 @@ func TestGIFRejectsInvalidInput(t *testing.T) {
 		name      string
 		positions []*chess.Position
 		delay     int
-		opts      *SVGOptions
+		opts      *Options
 	}{
 		{name: "no positions", delay: 5},
 		{name: "nil position", positions: []*chess.Position{pos, nil}, delay: 5},
 		{name: "negative delay", positions: []*chess.Position{pos}, delay: -1},
 		{name: "delay too large", positions: []*chess.Position{pos}, delay: 65536},
-		{name: "board too large", positions: []*chess.Position{pos}, delay: 5, opts: &SVGOptions{SquareSize: 8192}},
+		{name: "board too large", positions: []*chess.Position{pos}, delay: 5, opts: &Options{SquareSize: 8192}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -102,7 +102,7 @@ func TestGIFOptions(t *testing.T) {
 	light := color.RGBA{R: 240, G: 30, B: 20, A: 255}
 	dark := color.RGBA{R: 20, G: 40, B: 230, A: 255}
 	mark := color.RGBA{R: 20, G: 230, B: 40, A: 255}
-	frame := compositeGIFFrames(encodeGIF(t, []*chess.Position{chess.StartingPosition()}, &SVGOptions{
+	frame := compositeGIFFrames(encodeGIF(t, []*chess.Position{chess.StartingPosition()}, &Options{
 		LightSquare: light,
 		DarkSquare:  dark,
 		Marks:       map[chess.Square]color.Color{chess.E4: mark},
@@ -126,7 +126,7 @@ func TestGIFPerspective(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	opts := &SVGOptions{HideCoordinates: true}
+	opts := &Options{HideCoordinates: true}
 	white := compositeGIFFrames(encodeGIF(t, []*chess.Position{pos}, opts))[0]
 	opts.Perspective = chess.Black
 	black := compositeGIFFrames(encodeGIF(t, []*chess.Position{pos}, opts))[0]
@@ -143,7 +143,7 @@ func TestGIFSquareSizeScalesPieces(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, size := range []int{1, 15, 45, 90} {
-		animation := encodeGIF(t, []*chess.Position{pos}, &SVGOptions{SquareSize: size, HideCoordinates: true})
+		animation := encodeGIF(t, []*chess.Position{pos}, &Options{SquareSize: size, HideCoordinates: true})
 		if got := animation.Config.Width; got != 8*size {
 			t.Errorf("size %d: width = %d, want %d", size, got, 8*size)
 		}
@@ -168,7 +168,7 @@ func TestGIFHideCoordinates(t *testing.T) {
 	if inkBounds(shown, a1, defaultDarkSquare).Empty() {
 		t.Error("a1 has no coordinates by default")
 	}
-	hidden := compositeGIFFrames(encodeGIF(t, []*chess.Position{pos}, &SVGOptions{HideCoordinates: true}))[0]
+	hidden := compositeGIFFrames(encodeGIF(t, []*chess.Position{pos}, &Options{HideCoordinates: true}))[0]
 	if ink := inkBounds(hidden, a1, defaultDarkSquare); !ink.Empty() {
 		t.Errorf("a1 has coordinates at %v although they are hidden", ink)
 	}
@@ -182,7 +182,7 @@ func TestGIFIsDeterministic(t *testing.T) {
 	var first []byte
 	for range 5 {
 		var buf bytes.Buffer
-		if err := GIF(&buf, []*chess.Position{chess.StartingPosition()}, 5, &SVGOptions{Marks: marks}); err != nil {
+		if err := GIF(&buf, []*chess.Position{chess.StartingPosition()}, 5, &Options{Marks: marks}); err != nil {
 			t.Fatal(err)
 		}
 		if first == nil {
@@ -232,7 +232,7 @@ func positionsAfter(tb testing.TB, moves ...string) []*chess.Position {
 	return positions
 }
 
-func encodeGIF(t *testing.T, positions []*chess.Position, opts *SVGOptions) *gif.GIF {
+func encodeGIF(t *testing.T, positions []*chess.Position, opts *Options) *gif.GIF {
 	t.Helper()
 	var buf bytes.Buffer
 	if err := GIF(&buf, positions, 5, opts); err != nil {

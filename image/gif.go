@@ -35,7 +35,7 @@ const (
 //
 // It takes the same options as SVG; nil uses the defaults. Marks apply to
 // every frame.
-func GIF(w io.Writer, positions []*chess.Position, delay int, opts *SVGOptions) error {
+func GIF(w io.Writer, positions []*chess.Position, delay int, opts *Options) error {
 	if w == nil {
 		return errors.New("image: nil writer")
 	}
@@ -51,7 +51,7 @@ func GIF(w io.Writer, positions []*chess.Position, delay int, opts *SVGOptions) 
 		}
 	}
 
-	o := normalizeSVGOptions(opts)
+	o := normalizeOptions(opts)
 	if o.squareSize > maxGIFSize/8 {
 		return fmt.Errorf("image: GIF square size must be at most %d", maxGIFSize/8)
 	}
@@ -82,7 +82,7 @@ func GIF(w io.Writer, positions []*chess.Position, delay int, opts *SVGOptions) 
 // gifRenderer draws successive positions on one canvas, so that each frame
 // only holds the squares that changed since the previous one.
 type gifRenderer struct {
-	opts     svgOptions
+	opts     renderOptions
 	sprites  map[chess.Piece]*stdimage.RGBA
 	face     font.Face
 	palette  color.Palette
@@ -90,7 +90,7 @@ type gifRenderer struct {
 	previous map[chess.Square]chess.Piece
 }
 
-func newGIFRenderer(o svgOptions) (*gifRenderer, error) {
+func newGIFRenderer(o renderOptions) (*gifRenderer, error) {
 	sprites, err := loadPieceSprites(o.squareSize)
 	if err != nil {
 		return nil, err
@@ -229,7 +229,7 @@ func rasterizePiece(name, svg string, squareSize int) (*stdimage.RGBA, error) {
 
 // gifPalette holds the exact board colors, then general-purpose ones for the
 // anti-aliased piece and label edges.
-func gifPalette(o svgOptions) color.Palette {
+func gifPalette(o renderOptions) color.Palette {
 	p := make(color.Palette, 0, maxPaletteSize)
 	for _, c := range []color.Color{o.lightSquare, o.darkSquare, color.Black, color.White} {
 		p = appendUniqueColor(p, opaqueColor(c))
@@ -260,7 +260,7 @@ func appendUniqueColor(p color.Palette, c color.Color) color.Palette {
 	return append(p, c)
 }
 
-func squareColor(o svgOptions, sq chess.Square) color.Color {
+func squareColor(o renderOptions, sq chess.Square) color.Color {
 	if isDarkSquare(sq) {
 		return o.darkSquare
 	}

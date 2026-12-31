@@ -12,7 +12,7 @@ The package ships with a single fixed piece set embedded from `internal/pieces/`
 
 ### SVG
 
-The `SVG` function is the primary exported function of the package. It writes an SVG document to the `io.Writer` given. Rendering options are configured through an `SVGOptions` value; `nil` or a zero-valued `SVGOptions` uses defaults (white perspective, default square colors, 45px squares, with rank/file coordinates visible).
+The `SVG` function is the primary exported function of the package. It writes an SVG document to the `io.Writer` given. Rendering options are configured through an `Options` value; `nil` or a zero-valued `Options` uses defaults (white perspective, default square colors, 45px squares, with rank/file coordinates visible).
 
 ```go
 f, err := os.Create("output.svg")
@@ -34,13 +34,13 @@ if err := image.SVG(f, pos, nil); err != nil {
 
 ### Square Colors
 
-The default colors are `color.RGBA{235, 209, 166, 255}` for light squares and `color.RGBA{165, 117, 81, 255}` for dark squares. Both colors are opaque. Set `LightSquare` and `DarkSquare` on `SVGOptions` to customize them. Nil colors fall back to the defaults.
+The default colors are `color.RGBA{235, 209, 166, 255}` for light squares and `color.RGBA{165, 117, 81, 255}` for dark squares. Both colors are opaque. Set `LightSquare` and `DarkSquare` on `Options` to customize them. Nil colors fall back to the defaults.
 
 ```go
 white := color.RGBA{255, 255, 255, 255}
 gray := color.RGBA{120, 120, 120, 255}
 
-if err := image.SVG(f, pos, &image.SVGOptions{
+if err := image.SVG(f, pos, &image.Options{
     LightSquare: white,
     DarkSquare:  gray,
 }); err != nil {
@@ -50,11 +50,11 @@ if err := image.SVG(f, pos, &image.SVGOptions{
 
 ### Marked Squares
 
-`SVGOptions.Marks` highlights individual squares with a translucent overlay (fixed opacity 0.2; mark color controls hue only). A typical use is marking the squares involved in the previous move. Mark keys outside `A1`..`H8` and nil mark colors are ignored.
+`Options.Marks` highlights individual squares with a translucent overlay (fixed opacity 0.2; mark color controls hue only). A typical use is marking the squares involved in the previous move. Mark keys outside `A1`..`H8` and nil mark colors are ignored.
 
 ```go
 yellow := color.RGBA{255, 255, 0, 255}
-if err := image.SVG(f, pos, &image.SVGOptions{
+if err := image.SVG(f, pos, &image.Options{
     Marks: map[chess.Square]color.Color{
         chess.D2: yellow,
         chess.D4: yellow,
@@ -66,10 +66,10 @@ if err := image.SVG(f, pos, &image.SVGOptions{
 
 ### Perspective
 
-`SVGOptions.Perspective` selects the orientation of the board. White is the default. Any value other than `chess.Black` falls back to white without error.
+`Options.Perspective` selects the orientation of the board. White is the default. Any value other than `chess.Black` falls back to white without error.
 
 ```go
-if err := image.SVG(f, pos, &image.SVGOptions{
+if err := image.SVG(f, pos, &image.Options{
     Perspective: chess.Black,
 }); err != nil {
     log.Fatal(err)
@@ -81,7 +81,7 @@ if err := image.SVG(f, pos, &image.SVGOptions{
 `SquareSize` (in CSS pixels) scales the entire board. The default is 45. The board is always 8x8 squares, so the total SVG width and height are `8 * SquareSize`. A `SquareSize <= 0` falls back to the default. Set `HideCoordinates` to true to omit the rank and file labels.
 
 ```go
-if err := image.SVG(f, pos, &image.SVGOptions{
+if err := image.SVG(f, pos, &image.Options{
     SquareSize:      90,
     HideCoordinates: true,
 }); err != nil {
@@ -112,7 +112,7 @@ if err := image.GIF(f, game.Positions(), 50, nil); err != nil {
 }
 ```
 
-`GIF` takes the same `SVGOptions` as `SVG`. Marks apply to every frame. `SquareSize` can be at most 8191, the limit of the GIF format.
+`GIF` takes the same `Options` as `SVG`. Marks apply to every frame. `SquareSize` can be at most 8191, the limit of the GIF format.
 
 ### Errors
 
@@ -148,7 +148,7 @@ func main() {
     }
 
     yellow := color.RGBA{255, 255, 0, 255}
-    if err := image.SVG(f, pos, &image.SVGOptions{
+    if err := image.SVG(f, pos, &image.Options{
         Marks: map[chess.Square]color.Color{
             chess.D2: yellow,
             chess.D4: yellow,

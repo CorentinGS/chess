@@ -28,8 +28,8 @@ func TestSVGDefaultRender(t *testing.T) {
 	assertContains(t, svg, `<text class="coordinate rank"`)
 }
 
-func TestSVGOptions(t *testing.T) {
-	svg := renderSVG(t, chess.StartingPosition(), &SVGOptions{
+func TestOptions(t *testing.T) {
+	svg := renderSVG(t, chess.StartingPosition(), &Options{
 		LightSquare: color.RGBA{R: 1, G: 2, B: 3, A: 255},
 		DarkSquare:  color.RGBA{R: 4, G: 5, B: 6, A: 255},
 		Marks: map[chess.Square]color.Color{
@@ -57,7 +57,7 @@ func TestSVGOptions(t *testing.T) {
 }
 
 func TestSVGHideCoordinates(t *testing.T) {
-	svg := renderSVG(t, chess.StartingPosition(), &SVGOptions{HideCoordinates: true})
+	svg := renderSVG(t, chess.StartingPosition(), &Options{HideCoordinates: true})
 
 	assertValidXML(t, svg)
 	if strings.Contains(svg, `<text class="coordinate `) {
@@ -75,12 +75,12 @@ func TestSVGValidation(t *testing.T) {
 	}
 
 	defaultSVG := renderSVG(t, chess.StartingPosition(), nil)
-	invalidPerspectiveSVG := renderSVG(t, chess.StartingPosition(), &SVGOptions{Perspective: chess.NoColor})
+	invalidPerspectiveSVG := renderSVG(t, chess.StartingPosition(), &Options{Perspective: chess.NoColor})
 	if invalidPerspectiveSVG != defaultSVG {
 		t.Fatal("expected invalid perspective to render from white perspective")
 	}
 
-	defaultSizeSVG := renderSVG(t, chess.StartingPosition(), &SVGOptions{SquareSize: -1})
+	defaultSizeSVG := renderSVG(t, chess.StartingPosition(), &Options{SquareSize: -1})
 	assertContains(t, defaultSizeSVG, `width="360"`)
 }
 
@@ -124,7 +124,7 @@ func BenchmarkSVGDefault(b *testing.B) {
 
 func BenchmarkSVGMarkedCustomSize(b *testing.B) {
 	pos := chess.StartingPosition()
-	opts := &SVGOptions{
+	opts := &Options{
 		Marks: map[chess.Square]color.Color{
 			chess.D2: color.RGBA{R: 255, G: 255, B: 0, A: 255},
 			chess.D4: color.RGBA{R: 255, G: 255, B: 0, A: 255},
@@ -147,7 +147,7 @@ func (w errorWriter) Write([]byte) (int, error) {
 	return 0, w.err
 }
 
-func renderSVG(t *testing.T, pos *chess.Position, opts *SVGOptions) string {
+func renderSVG(t *testing.T, pos *chess.Position, opts *Options) string {
 	t.Helper()
 	var buf bytes.Buffer
 	if err := SVG(&buf, pos, opts); err != nil {

@@ -38,9 +38,9 @@ var piecesFS embed.FS
 
 var pieceSVGs = loadPieceSVGs()
 
-// SVGOptions customizes SVG and GIF rendering.
+// Options customizes SVG and GIF rendering.
 // Zero-valued fields use defaults.
-type SVGOptions struct {
+type Options struct {
 	LightSquare     color.Color
 	DarkSquare      color.Color
 	Marks           map[chess.Square]color.Color
@@ -49,7 +49,8 @@ type SVGOptions struct {
 	HideCoordinates bool
 }
 
-type svgOptions struct {
+// renderOptions is an Options with every default applied.
+type renderOptions struct {
 	lightSquare     color.Color
 	darkSquare      color.Color
 	marks           map[chess.Square]color.Color
@@ -59,7 +60,7 @@ type svgOptions struct {
 }
 
 // SVG writes the position SVG representation into the writer.
-func SVG(w io.Writer, pos *chess.Position, opts *SVGOptions) error {
+func SVG(w io.Writer, pos *chess.Position, opts *Options) error {
 	if w == nil {
 		return errors.New("image: nil writer")
 	}
@@ -67,7 +68,7 @@ func SVG(w io.Writer, pos *chess.Position, opts *SVGOptions) error {
 		return errors.New("image: nil position")
 	}
 
-	o := normalizeSVGOptions(opts)
+	o := normalizeOptions(opts)
 	r := &svgRenderer{w: w, opts: o}
 	r.render(pos)
 	return r.err
@@ -75,7 +76,7 @@ func SVG(w io.Writer, pos *chess.Position, opts *SVGOptions) error {
 
 type svgRenderer struct {
 	w    io.Writer
-	opts svgOptions
+	opts renderOptions
 	err  error
 }
 
@@ -174,8 +175,8 @@ func coordinateFontSize(squareSize int) int {
 	return max(squareSize*11/defaultSquareSize, 1)
 }
 
-func normalizeSVGOptions(opts *SVGOptions) svgOptions {
-	o := svgOptions{
+func normalizeOptions(opts *Options) renderOptions {
+	o := renderOptions{
 		lightSquare: defaultLightSquare,
 		darkSquare:  defaultDarkSquare,
 		marks:       map[chess.Square]color.Color{},

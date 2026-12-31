@@ -156,34 +156,34 @@ a `chess.Move` value.
 ## Image takes a Position and options
 
 `image.SVG` now accepts `*chess.Position` (instead of `*Board`) and an
-`*SVGOptions` struct:
+`*Options` struct:
 
 ```go
 // v2
 image.SVG(w, board, image.Perspective(chess.Black))
 
 // v3
-image.SVG(w, game.Position(), &image.SVGOptions{Perspective: chess.Black})
+image.SVG(w, game.Position(), &image.Options{Perspective: chess.Black})
 ```
 
-| v2 option | v3 `SVGOptions` field |
+| v2 option | v3 `Options` field |
 |---|---|
 | `image.SquareColors(light, dark)` | `LightSquare`, `DarkSquare` |
 | `image.MarkSquares(color, squares...)` | `Marks`, a map from square to color |
 | `image.Perspective(color)` | `Perspective` |
 
 `image.GIF` changes the same way: it takes positions instead of boards, and an
-`*SVGOptions`:
+`*Options`:
 
 ```go
 // v2
 image.GIF(w, boards, 50, image.Perspective(chess.Black))
 
 // v3
-image.GIF(w, game.Positions(), 50, &image.SVGOptions{Perspective: chess.Black})
+image.GIF(w, game.Positions(), 50, &image.Options{Perspective: chess.Black})
 ```
 
-`SVGOptions` exposes `SquareSize` (squares are no longer fixed at 45px). Piece
+`Options` exposes `SquareSize` (squares are no longer fixed at 45px). Piece
 SVGs are embedded with `//go:embed` and cached at init.
 
 ## Opening returns errors
