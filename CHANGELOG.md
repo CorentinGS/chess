@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file. See [conven
 - - -
 ## Unreleased
 
+## v2.7.1 - 2026-12-31
+#### Bug Fixes
+- return `-` from `NoSquare.String()` instead of panicking.
+
+- - -
+
 ## v2.7.0 - 2026-12-28
 #### Features
 - add `image.GIF()` to write animated GIFs from a sequence of boards (#131).
