@@ -127,7 +127,7 @@ func (t *MoveTree) addMove(move Move, options *MoveInsertOptions) (*MoveNode, er
 	node := &MoveNode{move: move, parent: t.current, tree: t}
 	// Advance the cursor in place; t.pos is now post-move. The node carries
 	// no per-node position — readers route through the cursor via
-	// MoveNode.Position() (ADR-016).
+	// MoveNode.Position().
 	t.undos = append(t.undos, t.pos.makeMoveCursor(move))
 
 	if options.PromoteToMainLine {
@@ -407,7 +407,7 @@ func nodeDepth(n *MoveNode) int {
 }
 
 // lcaNode returns the lowest common ancestor of a and b — the root at worst
-// for same-tree nodes (the only kind setCurrent mixes, per ADR-016).
+// for same-tree nodes (the only kind setCurrent mixes).
 // Pointer-walk only: no position mutation, no allocation.
 func lcaNode(a, b *MoveNode) *MoveNode {
 	da, db := nodeDepth(a), nodeDepth(b)

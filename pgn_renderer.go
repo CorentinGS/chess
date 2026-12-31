@@ -25,7 +25,7 @@ var defaultPGNRenderer = &pgnRenderer{}
 // created per render/renderTo call; pgnRenderer itself stays stateless.
 //
 // Cursor invariant: run() navigates the MoveTree's single active cursor
-// (ADR-016) to read pre-move positions. It saves the caller's cursor on
+// to read pre-move positions. It saves the caller's cursor on
 // entry and restores it via defer, inside the tree != nil guard. Not safe
 // for concurrent use on one Game; same constraint as the v3 slice.
 type pgnRender struct {
@@ -92,7 +92,7 @@ func (p *pgnRender) run() {
 	needTrailingSpace := false
 	if g.tree != nil && g.tree.Root() != nil {
 		// Rendering reads pre-move positions via MoveNode.Position(), which
-		// drives the tree's single active cursor (ADR-016). Save the cursor
+		// drives the tree's single active cursor. Save the cursor
 		// node here and restore it after the render so the tree's active
 		// position is left where the caller left it.
 		defer g.tree.setCurrent(g.tree.Current())

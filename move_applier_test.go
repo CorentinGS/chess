@@ -312,7 +312,7 @@ func TestUnsafeTransitionConsistency(t *testing.T) {
 //
 // The hash comparison now runs on both paths: applyMove computes the
 // post-move hash itself so the in-place path (used by the lazy position
-// cursor in ADR-016) carries a correct hash for repetition detection
+// cursor) carries a correct hash for repetition detection
 // (numOfRepetitions) the same way Update does.
 func TestApplyMoveDifferential(t *testing.T) {
 	const depth = 3

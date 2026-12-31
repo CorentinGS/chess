@@ -1,4 +1,4 @@
-// Internal move-text notation for the MoveTextCodec (see ADR-013).
+// Internal move-text notation for the MoveTextCodec.
 //
 // The notation types here (algebraicNotation, longAlgebraicNotation,
 // uciNotation) are dispatch targets for MoveTextCodec, not a public surface.

@@ -16,7 +16,7 @@ func BenchmarkNewBookECOData(b *testing.B) {
 	}
 }
 
-// BenchmarkDefaultBookCached measures the warm path promised by ADR-005:
+// BenchmarkDefaultBookCached measures the warm path:
 // repeated DefaultBook() lookups must be ~0ms / 0 allocs after the first call
 // initialises the singleton via sync.Once.
 func BenchmarkDefaultBookCached(b *testing.B) {

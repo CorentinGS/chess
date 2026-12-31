@@ -61,7 +61,7 @@ func (o *Entry) PGN() string {
 
 // Game returns the opening as a caller-owned game.
 //
-// The game is pre-computed when the opening is constructed (per ADR-005), so
+// The game is pre-computed when the opening is constructed, so
 // Game does not replay UCI moves. Each call returns an independent clone so
 // callers may mutate the returned game without affecting the opening book.
 func (o *Entry) Game() *chess.Game {

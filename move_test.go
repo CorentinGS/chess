@@ -570,8 +570,8 @@ func assertMoveNodesAreEqual(t *testing.T, m1, m2 *MoveNode) {
 
 func TestMoveNodeClone(t *testing.T) {
 	for _, mt := range validMoves {
-		// Build a single-move tree so Position() resolves via the cursor
-		// (ADR-016). The cloned node must produce the same position.
+		// Build a single-move tree so Position() resolves via the
+		// cursor. The cloned node must produce the same position.
 		tree := newMoveTree(mt.pos.copy())
 		node, err := tree.addMove(*mt.m, nil)
 		if err != nil {

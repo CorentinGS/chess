@@ -82,7 +82,7 @@ func TestNewParserSharesStartingPosition(t *testing.T) {
 	parser := NewParser(nil)
 	// The cursor's current position and the synthetic root's resolved
 	// position both point at the starting board. With the tree-owned cursor
-	// (ADR-016) they are value-equal but independent defensive copies.
+	// they are value-equal but independent defensive copies.
 	got, want := parser.game.currentPosition(), parser.game.MoveTree().Root().Position()
 	if got == nil || want == nil {
 		t.Fatalf("nil position: got=%v want=%v", got, want)

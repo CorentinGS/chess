@@ -327,8 +327,8 @@ func (n *MoveNode) Parent() *MoveNode {
 
 // Position returns the position reached by playing this node's move from
 // its parent's position. It saves and restores the tree's active cursor so
-// the read is observationally pure under ADR-016's single-active-cursor
-// invariant. See ADR-018 for the lazy-position design.
+// the read has no visible side effect: nodes store no position of their own,
+// and the tree has a single active cursor.
 func (n *MoveNode) Position() *Position {
 	if n == nil || n.tree == nil {
 		return nil

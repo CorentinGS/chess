@@ -19,7 +19,7 @@ package chess
 // updateHash is called while pos still holds pre-move state, so its reads of
 // pos.board / pos.hash / pos.castleRights / pos.enPassantSquare are the
 // pre-move values; ncr, ep, and eff carry the post-move bookkeeping and the
-// physical descriptor. See ADR-0001 and ADR-0017.
+// physical descriptor.
 
 // nullUpdate returns a new position that is identical to the receiver except
 // for the side to move, the half-move clock, the full-move clock, and the
@@ -220,8 +220,7 @@ func castleRookMove(b *Board, m Move, c Color) (Square, Square) {
 // cursor's makeMoveCursor) can record the inverse without recomputing it;
 // statement-style callers (perft's makeMove) simply ignore it.
 // applyMove serves both COW callers (Position.Update) and in-place
-// callers (the cursor's makeMoveCursor). See ADR-016 for the
-// single-active-cursor reasoning.
+// callers (the cursor's makeMoveCursor).
 func (pos *Position) applyMove(m Move) moveEffect {
 	eff := computeMoveEffect(&pos.board, m)
 	moveCount := pos.nextMoveCount()
@@ -255,7 +254,7 @@ func (pos *Position) applyMove(m Move) moveEffect {
 // move plus scalar state, ~56 bytes versus ~264 for perft's full-state
 // positionUndo. The tree retains one entry per played level for the game's
 // lifetime, so size matters here; perft's undo is stack-allocated on a hot
-// path and stays untouched (ADR-0001). legalMoves/method caches are not
+// path and stays untouched. legalMoves/method caches are not
 // captured: applyMove invalidates both on the forward path, so restoring
 // them as invalid matches the forward state exactly.
 type cursorUndo struct {
