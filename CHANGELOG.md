@@ -3,8 +3,14 @@ All notable changes to this project will be documented in this file. See [conven
 
 ## Unreleased
 
+- - -
+## v3.0.0-beta.7 - 2026-12-31
+
 #### Breaking Changes
 - rename `image.SVGOptions` to `image.Options`, since `image.GIF()` takes it too.
+
+#### Dependencies
+- update `rasterx`.
 
 - - -
 ## v3.0.0-beta.6 - 2026-12-31
@@ -146,6 +152,11 @@ All notable changes to this project will be documented in this file. See [conven
 - add `MoveNode.RemoveCommand` and `MoveNode.SetCommentBlocks`.
 - `ApplyInPlace` is now covered by equivalence tests against `Update`.
 
+## v2.7.1 - 2026-12-31
+#### Bug Fixes
+- return `-` from `NoSquare.String()` instead of panicking.
+
+- - -
 ## v2.7.0 - 2026-12-28
 #### Features
 - add `image.GIF()` to write animated GIFs from a sequence of boards (#131).
