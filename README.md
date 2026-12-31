@@ -1,13 +1,55 @@
 ![chess: a Go chess library](assets/banner.png)
 
-# Chess Library
+# Chess — Go (Golang) chess library
 
-[![GoDoc](http://img.shields.io/badge/go-documentation-blue.svg?style=flat-square)](https://godoc.org/github.com/corentings/chess)
+[![pkg.go.dev](https://pkg.go.dev/badge/github.com/corentings/chess/v3.svg)](https://pkg.go.dev/github.com/corentings/chess/v3)
 [![Go Report Card](https://goreportcard.com/badge/corentings/chess)](https://goreportcard.com/report/corentings/chess)
 [![License](http://img.shields.io/badge/license-mit-blue.svg?style=flat-square)](https://raw.githubusercontent.com/corentings/chess/master/LICENSE)
 [![codecov](https://codecov.io/gh/corentings/chess/branch/main/graph/badge.svg)](https://codecov.io/gh/corentings/chess)
 [![CI](https://github.com/corentings/chess/actions/workflows/ci.yaml/badge.svg)](https://github.com/corentings/chess/actions/workflows/ci.yaml)
 [![Go Version](https://img.shields.io/github/go-mod/go-version/corentings/chess)](https://golang.org/doc/devel/release.html)
+
+> A fast, well-tested Go chess library for move generation, PGN/FEN, UCI/Stockfish,
+> opening books, and board image generation.
+
+## Features
+
+- Legal **move generation** via [bitboards](https://chessprogramming.org/Bitboards)
+- **PGN** encode/decode, plus a streaming **PGNDecoder** for large game databases
+- **FEN** encode/decode for board positions
+- **Chess960** (Fischer Random): all 960 starting positions, castling, FEN, PGN, and UCI
+- **UCI** client to drive engines like [Stockfish](https://stockfishchess.org/)
+- **Opening** classification (ECO — Encyclopaedia of Chess Openings)
+- **Polyglot** opening books
+- Board **image generation**: SVG and animated GIF
+- **Notations**: Algebraic (SAN), Long Algebraic, and UCI
+- Checkmate, stalemate, repetition, and draw detection
+- **Variations** support in the move tree
+- `Unsafe*` fast-path APIs for performance-critical paths
+
+## Table of Contents
+
+- [Introduction](#introduction)
+- [Recent Updates](#recent-updates)
+- [Why I Forked](#why-i-forked)
+- [Credits](#credits)
+- [Disclaimer](#disclaimer)
+- [Contributions](#contributions)
+- [Repo Structure](#repo-structure)
+- [Installation](#installation)
+- [Usage](#usage)
+  - [Example Random Game](#example-random-game)
+  - [Example Stockfish v. Stockfish](#example-stockfish-v-stockfish)
+  - [Movement](#movement)
+  - [Outcome](#outcome)
+  - [PGN](#pgn)
+  - [FEN](#fen)
+  - [Move Text Codecs](#move-text-codecs)
+  - [Moves](#moves)
+- [Perft](#perft)
+- [Move Tree](#move-tree)
+- [Performance](#performance)
+  - [Benchmarks](#benchmarks)
 
 ## Introduction
 
@@ -15,20 +57,19 @@
 checkmate detection, PGN encoding, UCI interoperability, image generation, opening book exploration, and others. It is
 well tested and optimized for performance.
 
-![rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1](example.png)
+![Chess board rendered from the starting position by the Go chess library](example.png)
 
 ## Recent Updates
 
-**Comprehensive Move Validation**: All move methods now properly validate moves according to chess rules, returning
-descriptive errors for invalid moves. This ensures consistent game correctness across all move APIs.
+**v3 is in beta**: its API can still change before v3.0.0. v2 is the stable version. The main changes since v2 are:
 
-**Performance Options**: Added unsafe variants for high-performance scenarios:
+- `Move` is a small value; the `MoveTree` holds variations, comments, and NAGs.
+- Chess960 support in FEN, PGN, move generation, and UCI.
+- Streaming PGN decoding with `PGNGames`, `PGNRecords`, and `PGNEvents`.
+- Built-in `Perft` and `Divide`, public bitboards, and attack queries.
+- Polyglot books in their own `polyglot` package.
 
-- `UnsafeMove()` - ~1.5x faster than `Move()`
-- `UnsafePushNotationMove()` - ~1.1x faster than `PushNotationMove()`
-
-**API Consistency**: Refactored move methods for clear validation behavior and consistent performance options across all
-move APIs.
+See [CHANGELOG.md](CHANGELOG.md) for every change and [MIGRATION.md](MIGRATION.md) to upgrade from v2.
 
 ## Why I Forked
 
@@ -48,11 +89,8 @@ open-source community and allowing for faster development.
 
 ## Disclaimer
 
-**Breaking Changes**: This package is under the `/v2` namespace to signify that it might not be backward compatible with
-the original package.
-While some parts might work as plug-and-play, others might require changes.
-Unfortunately, I do not plan to maintain a breaking change list at this time, but I expect in-code comments and the
-compiler/linter to assist with migration.
+**Breaking Changes**: v3 is a major release with API changes that are not backward compatible with v2. See the
+[MIGRATION.md](MIGRATION.md) guide for a detailed list of breaking changes and how to update your code.
 
 **Maintenance**: This package is primarily maintained for my current work and projects.
 It is shared as a respect for the original work and to contribute to the community. My main focus is:
@@ -73,15 +111,14 @@ If you have ideas or want to help make this package more robust and widely usabl
 - Submit pull requests with improvements or fixes
 - Contact me directly for discussions or ideas
 
-Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
-
 ## Repo Structure
 
 | Package     | Docs Link                                     | Description                                                                            |
 |-------------|-----------------------------------------------|----------------------------------------------------------------------------------------|
 | **chess**   | [corentings/chess](README.md)                 | Move generation, serialization / deserialization, turn management, checkmate detection |
-| **image**   | [corentings/chess/image](image/README.md)     | SVG chess board image generation                                                       |
+| **image**   | [corentings/chess/image](image/README.md)     | SVG and animated GIF chess board image generation                                      |
 | **opening** | [corentings/chess/opening](opening/README.md) | Opening book interactivity                                                             |
+| **polyglot** | [pkg.go.dev](https://pkg.go.dev/github.com/corentings/chess/v3/polyglot) | Polyglot opening books                                      |
 | **uci**     | [corentings/chess/uci](uci/README.md)         | Universal Chess Interface client                                                       |
 
 ## Installation
@@ -89,7 +126,7 @@ Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 **chess** can be installed using "go get".
 
 ```bash
-go get -u github.com/corentings/chess/v2
+go get -u github.com/corentings/chess/v3
 ``` 
 
 ## Usage
@@ -103,7 +140,7 @@ import (
 	"fmt"
 	"math/rand"
 
-	"github.com/corentings/chess/v2"
+	"github.com/corentings/chess/v3"
 )
 
 func main() {
@@ -111,9 +148,9 @@ func main() {
 	// generate moves until game is over
 	for game.Outcome() == chess.NoOutcome {
 		// select a random move
-		moves := game.ValidMoves()
+		moves := game.LegalMoves()
 		move := moves[rand.Intn(len(moves))]
-		if err := game.Move(&move, nil); err != nil {
+		if _, err := game.Move(move, nil); err != nil {
 			panic(err) // Should not happen with valid moves
 		}
 	}
@@ -150,8 +187,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/corentings/chess/v2"
-	"github.com/corentings/chess/v2/uci"
+	"github.com/corentings/chess/v3"
+	"github.com/corentings/chess/v3/uci"
 )
 
 func main() {
@@ -162,7 +199,7 @@ func main() {
 	}
 	defer eng.Close()
 	// initialize uci with new game
-	if err := eng.Run(uci.CmdUCI, uci.CmdIsReady, uci.CmdUCINewGame); err != nil {
+	if err := eng.Run(uci.CmdUCI{}, uci.CmdIsReady{}, uci.CmdUCINewGame{}); err != nil {
 		panic(err)
 	}
 	// have stockfish play speed chess against itself (10 msec per move)
@@ -174,7 +211,7 @@ func main() {
 			panic(err)
 		}
 		move := eng.SearchResults().BestMove
-		if err := game.Move(move, nil); err != nil {
+		if _, err := game.Move(move, nil); err != nil {
 			panic(err)
 		}
 	}
@@ -197,10 +234,10 @@ The library offers two move execution methods to balance safety and performance:
 
 ```go
 game := chess.NewGame()
-moves := game.ValidMoves()
-err := game.Move(&moves[0], nil)
+moves := game.LegalMoves()
+_, err := game.Move(moves[0], nil)
 if err != nil {
-// Handle invalid move error
+	// Handle invalid move error
 }
 ```
 
@@ -208,38 +245,38 @@ if err != nil {
 
 ```go
 game := chess.NewGame()
-moves := game.ValidMoves()
+moves := game.LegalMoves()
 // Only use when you're certain the move is valid
-err := game.UnsafeMove(&moves[0], nil)
+_, err := game.UnsafeMove(moves[0], nil)
 if err != nil {
-// Handle error (should not occur with valid moves)
+	// Handle error (should not occur with valid moves)
 }
 ```
 
-**PushNotationMove()** - Validates moves using any notation (recommended for general use):
+**MoveText()** - Validates moves using any notation (recommended for general use):
 
 ```go
 game := chess.NewGame()
-err := game.PushNotationMove("e4", chess.AlgebraicNotation{}, nil)
+_, err := game.MoveText("e4", chess.SAN(), nil)
 if err != nil {
-// Handle invalid move or notation error
+	// Handle invalid move or notation error
 }
 ```
 
-**UnsafePushNotationMove()** - High-performance notation parsing without move validation:
+**UnsafeMoveText()** - High-performance notation parsing without move validation:
 
 ```go
 game := chess.NewGame()
 // Only use when you're certain the move is valid
-err := game.UnsafePushNotationMove("e4", chess.AlgebraicNotation{}, nil)
+_, err := game.UnsafeMoveText("e2e4", chess.UCI(), nil)
 if err != nil {
-// Handle notation parsing error (should not occur with valid notation)
+	// Handle notation parsing error (should not occur with valid notation)
 }
 ```
 
 > **Performance Note**:
 > - `UnsafeMove()` provides ~1.5x performance improvement over `Move()` by skipping validation
-> - `UnsafePushNotationMove()` provides ~1.1x performance improvement over `PushNotationMove()` by skipping move
+> - `UnsafeMoveText()` provides ~1.1x performance improvement over `MoveText()` by skipping move
     validation
 > - Use unsafe variants only when moves are pre-validated or known to be legal
 
@@ -249,19 +286,19 @@ Valid moves generated from the game's current position:
 
 ```go
 game := chess.NewGame()
-moves := game.ValidMoves()
-game.Move(&moves[0], nil)
+moves := game.LegalMoves()
+game.Move(moves[0], nil)
 fmt.Println(moves[0]) // b1a3
 ```
 
-#### Parse Notation
+#### Parse Move Text
 
-PushNotationMove method accepts string input using any supported notation:
+MoveText accepts move text using an explicit codec:
 
 ```go
 game := chess.NewGame()
-if err := game.PushNotationMove("e4", chess.AlgebraicNotation{}, nil); err != nil {
-// handle error
+if _, err := game.MoveText("e4", chess.SAN(), nil); err != nil {
+	// handle error
 }
 ```
 
@@ -273,29 +310,20 @@ execution and returns descriptive errors for invalid moves:
 ```go
 game := chess.NewGame()
 
-// Get valid moves from current position
-validMoves := game.ValidMoves()
-if len(validMoves) > 0 {
-// This will succeed - move is known to be valid
-if err := game.Move(&validMoves[0], nil); err != nil {
-fmt.Println("Move failed:", err)
-} else {
-fmt.Println("Move succeeded")
-}
+// A move from the list of legal moves always succeeds
+legalMoves := game.LegalMoves()
+if _, err := game.Move(legalMoves[0], nil); err != nil {
+	fmt.Println("Move failed:", err)
 }
 
-// Using notation parsing with validation
-if err := game.PushNotationMove("e4", chess.AlgebraicNotation{}, nil); err != nil {
-fmt.Println("Move failed:", err)
-} else {
-fmt.Println("e4 move succeeded")
+// Move text is checked too; it is Black's turn
+if _, err := game.MoveText("e5", chess.SAN(), nil); err != nil {
+	fmt.Println("Move failed:", err)
 }
 
-// Invalid notation will be caught
-if err := game.PushNotationMove("e5", chess.AlgebraicNotation{}, nil); err != nil {
-fmt.Println("Move failed:", err)
-// Output: Move failed: [invalid move error]
-}
+// White has no pawn that can reach e5
+_, err := game.MoveText("e5", chess.SAN(), nil)
+fmt.Println(errors.Is(err, chess.ErrIllegalMove)) // true
 ```
 
 For scenarios requiring maximum performance where moves are already validated:
@@ -304,15 +332,16 @@ For scenarios requiring maximum performance where moves are already validated:
 game := chess.NewGame()
 
 // Option 1: Using Move structs directly (~1.5x faster)
-validMoves := game.ValidMoves()
-selectedMove := &validMoves[0] // We know this is valid
-if err := game.UnsafeMove(selectedMove, nil); err != nil {
-panic(err) // Should not happen with pre-validated moves
+legalMoves := game.LegalMoves()
+selectedMove := legalMoves[0] // We know this is valid
+if _, err := game.UnsafeMove(selectedMove, nil); err != nil {
+	panic(err) // Should not happen with pre-validated moves
 }
 
-// Option 2: Using notation (~1.1x faster)  
-if err := game.UnsafePushNotationMove("e4", chess.AlgebraicNotation{}, nil); err != nil {
-panic(err) // Should not happen with valid notation/moves
+// Option 2: Using fully specified move text such as UCI (~1.1x faster).
+// SAN needs the legal moves to be resolved, so UnsafeMoveText rejects it.
+if _, err := game.UnsafeMoveText("e7e5", chess.UCI(), nil); err != nil {
+	panic(err) // Should not happen with valid notation/moves
 }
 ```
 
@@ -327,10 +356,10 @@ Black wins by checkmate (Fool's Mate):
 
 ```go
 game := chess.NewGame()
-game.PushNotationMove("f3", chess.AlgebraicNotation{}, nil)
-game.PushNotationMove("e6", chess.AlgebraicNotation{}, nil)
-game.PushNotationMove("g4", chess.AlgebraicNotation{}, nil)
-game.PushNotationMove("Qh4", chess.AlgebraicNotation{}, nil)
+game.MoveText("f3", chess.SAN(), nil)
+game.MoveText("e6", chess.SAN(), nil)
+game.MoveText("g4", chess.SAN(), nil)
+game.MoveText("Qh4", chess.SAN(), nil)
 fmt.Println(game.Outcome()) // 0-1
 fmt.Println(game.Method()) // Checkmate
 /*
@@ -354,7 +383,7 @@ Black king has no safe move:
 fenStr := "k1K5/8/8/8/8/8/8/1Q6 w - - 0 1"
 fen, _ := chess.FEN(fenStr)
 game := chess.NewGame(fen)
-game.PushNotationMove("Qb6", chess.AlgebraicNotation{}, nil)
+game.MoveText("Qb6", chess.SAN(), nil)
 fmt.Println(game.Outcome()) // 1/2-1/2
 fmt.Println(game.Method()) // Stalemate
 /*
@@ -376,8 +405,10 @@ Black resigns and white wins:
 
 ```go
 game := chess.NewGame()
-game.PushNotationMove("f3", chess.AlgebraicNotation{}, nil)
-game.Resign(chess.Black)
+game.MoveText("f3", chess.SAN(), nil)
+if err := game.Resign(chess.Black); err != nil {
+	panic(err)
+}
 fmt.Println(game.Outcome()) // 1-0
 fmt.Println(game.Method()) // Resignation
 ```
@@ -403,7 +434,7 @@ until Fivefold Repetition.
 game := chess.NewGame()
 moves := []string{"Nf3", "Nf6", "Ng1", "Ng8", "Nf3", "Nf6", "Ng1", "Ng8"}
 for _, m := range moves {
-game.PushNotationMove(m, chess.AlgebraicNotation{}, nil)
+game.MoveText(m, chess.SAN(), nil)
 }
 fmt.Println(game.EligibleDraws()) //  [DrawOffer ThreefoldRepetition]
 ```
@@ -422,7 +453,7 @@ moves := []string{
 "Nf3", "Nf6", "Ng1", "Ng8",
 }
 for _, m := range moves {
-game.PushNotationMove(m, chess.AlgebraicNotation{}, nil)
+game.MoveText(m, chess.SAN(), nil)
 }
 fmt.Println(game.Outcome()) // 1/2-1/2
 fmt.Println(game.Method()) // FivefoldRepetition
@@ -450,7 +481,7 @@ checkmate.
 ```go
 fen, _ := chess.FEN("2r3k1/1q1nbppp/r3p3/3pP3/pPpP4/P1Q2N2/2RN1PPP/2R4K b - b3 149 23")
 game := chess.NewGame(fen)
-game.PushNotationMove("Kf8", chess.AlgebraicNotation{}, nil)
+game.MoveText("Kf8", chess.SAN(), nil)
 fmt.Println(game.Outcome()) // 1/2-1/2
 fmt.Println(game.Method()) // SeventyFiveMoveRule
 ```  
@@ -496,14 +527,20 @@ Nf2 42. g4 Bd3 43. Re6 1/2-1/2
 
 #### Read PGN
 
-PGN supplied as an optional parameter to the NewGame constructor:
+Read one game with `ParsePGN`, or every game of a file with `PGNGames`:
 
 ```go
-pgn, err := chess.PGN(pgnReader)
+game, err := chess.ParsePGN(pgnReader)
 if err != nil {
-// handle error
+	// handle error
 }
-game := chess.NewGame(pgn)
+
+for game, err := range chess.PGNGames(pgnFile) {
+	if err != nil {
+		// handle error
+	}
+	fmt.Println(game.Tag("White"), "-", game.Tag("Black"))
+}
 ```
 
 #### Write PGN
@@ -512,9 +549,9 @@ Moves and tag pairs added to the PGN output:
 
 ```go
 game := chess.NewGame()
-game.AddTagPair("Event", "F/S Return Match")
-game.PushNotationMove("e4", chess.AlgebraicNotation{}, nil)
-game.PushNotationMove("e5", chess.AlgebraicNotation{}, nil)
+game.SetTag("Event", "F/S Return Match")
+game.MoveText("e4", chess.SAN(), nil)
+game.MoveText("e5", chess.SAN(), nil)
 fmt.Println(game)
 /*
 [Event "F/S Return Match"]
@@ -526,14 +563,14 @@ fmt.Println(game)
 #### PGN comment annotations
 
 Parsed PGN comments preserve comment block boundaries, command annotation order, and duplicate command annotations. Use
-`Move.CommentBlocks()` when an importer needs structured access to each `{...}` block and the ordered text or command
+`MoveNode.CommentBlocks()` when an importer needs structured access to each `{...}` block and the ordered text or command
 items inside it. The returned blocks are defensive copies.
 
 ```go
 game := chess.NewGame(pgn)
-move := game.Moves()[0]
+node := game.MoveTree().MainLine()[0]
 
-for _, block := range move.CommentBlocks() {
+for _, block := range node.CommentBlocks() {
 	for _, item := range block.Items {
 		switch item.Kind {
 		case chess.CommentText:
@@ -545,31 +582,57 @@ for _, block := range move.CommentBlocks() {
 }
 ```
 
-The legacy helpers `Move.Comments()`, `Move.GetCommand()`, `Move.SetCommand()`, `Move.SetComment()`, and
-`Move.AddComment()` remain available for callers that only need a flattened text comment or single command value.
+The helpers `MoveNode.Comments()`, `MoveNode.Command()`, `MoveNode.SetCommand()`, `MoveNode.SetComment()`, and
+`MoveNode.AddComment()` remain available for callers that only need a flattened text comment or single command value.
 
 #### Scan PGN
 
-For parsing large PGN database files use Scanner:
+For parsing large PGN database files, use `PGNGames` (Go 1.23+ iterator):
 
 ```go
 f, err := os.Open("lichess_db_standard_rated_2013-01.pgn")
 if err != nil {
-panic(err)
+    panic(err)
 }
 defer f.Close()
 
-scanner := chess.NewScanner(f)
-// Read all games
-for scanner.HasNext() {
-game, err := scanner.ParseNext()
-if err != nil {
-log.Fatal("Failed to parse game: %v", err)
-}
-fmt.Println(game.GetTagPair("Site"))
-// Output &{Site https://lichess.org/8jb5kiqw}
+for game, err := range chess.PGNGames(f) {
+    if err != nil {
+        log.Fatalf("Failed to parse game: %v", err)
+    }
+    fmt.Println(game.Tag("Site"))
+    // Output: https://lichess.org/8jb5kiqw
 }
 ```
+
+Or use `PGNDecoder` directly for index/offset access:
+
+```go
+f, err := os.Open("lichess_db_standard_rated_2013-01.pgn")
+if err != nil {
+    panic(err)
+}
+defer f.Close()
+
+dec := chess.NewPGNDecoder(f)
+for {
+    game, err := dec.Decode()
+    if err == io.EOF {
+        break
+    }
+    if err != nil {
+        log.Fatalf("Failed to parse game: %v", err)
+    }
+    fmt.Println(game.Tag("Site"))
+}
+```
+
+`PGNDecoder` fully decodes each record into a `Game`, including move tree
+positions, SAN resolution, checks, castling, promotions, en passant, comments,
+NAGs, and tag pairs. In v3.0.0-beta.2 this path was tuned for large PGN
+imports: SAN moves are resolved from direct candidate origins, and internal
+position snapshots avoid a separate heap-allocated board copy while public
+defensive-copy APIs remain unchanged.
 
 #### Scan PGN expanding all variations
 
@@ -578,30 +641,17 @@ To expand every variation into a distinct Game:
 ```go
 f, err := os.Open("lichess_db_standard_rated_2013-01.pgn")
 if err != nil {
-panic(err)
+    panic(err)
 }
 defer f.Close()
 
-scanner := chess.NewScanner(f, chess.WithExpandVariations())
-// Read all games
-for scanner.HasNext() {
-game, err := scanner.ParseNext()
-if err != nil {
-log.Fatal("Failed to parse game: %v", err)
+for game, err := range chess.PGNGames(f, chess.WithPGNExpandVariations()) {
+    if err != nil {
+        log.Fatalf("Failed to parse game: %v", err)
+    }
+    fmt.Println(game.Tag("Site"))
+    // Output: https://lichess.org/8jb5kiqw
 }
-fmt.Println(game.GetTagPair("Site"))
-// Output &{Site https://lichess.org/8jb5kiqw}
-}
-```
-
-#### Scan PGN with large games
-
-A game carrying large comments or variations can exceed the 64 KiB limit the
-scanner reads a single game with. Raise the limit with
-`WithScannerBufferSize`:
-
-```go
-scanner := chess.NewScanner(f, chess.WithScannerBufferSize(16*1024*1024))
 ```
 
 ### FEN
@@ -612,30 +662,37 @@ for [50 move rule](https://en.wikipedia.org/wiki/Fifty-move_rule)), and full mov
 
 #### Read FEN
 
-FEN supplied as an optional parameter to the NewGame constructor:
+Parse a FEN into a `Position` with `ParseFEN`, or start a `Game` from one with
+the `FEN` option:
 
 ```go
-fen, err := chess.FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
+pos, err := chess.ParseFEN("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1")
 if err != nil {
-// handle error
+	// handle error
 }
-game := chess.NewGame(fen)
+
+opt, err := chess.FEN("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
+if err != nil {
+	// handle error
+}
+game := chess.NewGame(opt)
 ```
 
 #### Write FEN
 
-Game's current position outputted in FEN notation:
+`Position` writes three forms:
 
 ```go
-game := chess.NewGame()
-pos := game.Position()
-fmt.Println(pos.String()) // rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
+pos.FEN()          // rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1 (as parsed; also String())
+pos.CanonicalFEN() // rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1  (en passant only if capturable)
+pos.FENKey()       // rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3      (no clocks)
+game.FEN()         // FEN of the game's current position
 ```
 
-### Notations
+### Move Text Codecs
 
 [Chess Notation](https://en.wikipedia.org/wiki/Chess_notation) define how moves are encoded in a serialized format.
-Chess uses a notation when converting to and from PGN and for accepting move text.
+Chess uses move text codecs when converting to and from PGN and for accepting move text.
 
 #### Algebraic Notation
 
@@ -644,24 +701,24 @@ official chess notation used by FIDE. Examples: e2, e5, O-O (short castling), e8
 
 ```go
 game := chess.NewGame()
-game.PushNotationMove("e4", chess.AlgebraicNotation{}, nil)
-game.PushNotationMove("e5", chess.AlgebraicNotation{}, nil)
+game.MoveText("e4", chess.SAN(), nil)
+game.MoveText("e5", chess.SAN(), nil)
 fmt.Println(game) // 1.e4 e5  *
 ```
 
 #### Long Algebraic Notation
 
 [Long Algebraic Notation](https://en.wikipedia.org/wiki/Algebraic_notation_(chess)#Long_algebraic_notation)
-LongAlgebraicNotation is a more beginner friendly alternative to algebraic notation, where the origin of the piece is
+LongAlgebraic() is a more beginner friendly alternative to algebraic notation, where the origin of the piece is
 visible as well as the destination. Examples: Rd1xd8+, Ng8f6.
 
 ```go
 game := chess.NewGame()
-game.PushNotationMove("f2f3", chess.LongAlgebraicNotation{}, nil)
-game.PushNotationMove("e7e5", chess.LongAlgebraicNotation{}, nil)
-game.PushNotationMove("g2g4", chess.LongAlgebraicNotation{}, nil)
-game.PushNotationMove("Qd8h4", chess.LongAlgebraicNotation{}, nil)
-fmt.Println(game) // 1.f2f3 e7e5 2.g2g4 Qd8h4#  0-1
+game.MoveText("f2f3", chess.LongAlgebraic(), nil)
+game.MoveText("e7e5", chess.LongAlgebraic(), nil)
+game.MoveText("g2g4", chess.LongAlgebraic(), nil)
+game.MoveText("Qd8h4", chess.LongAlgebraic(), nil)
+fmt.Println(game) // 1. f3 e5 2. g4 Qh4# 0-1
 ```
 
 #### UCI Notation
@@ -671,9 +728,9 @@ Interface notation. Examples: e2e4, e7e5, e1g1 (white short castling), e7e8q (fo
 
 ```go
 game := chess.NewGame()
-game.PushNotationMove("e2e4", chess.UCINotation{}, nil)
-game.PushNotationMove("e7e5", chess.UCINotation{}, nil)
-fmt.Println(game) // 1.e2e4 e7e5  *
+game.MoveText("e2e4", chess.UCI(), nil)
+game.MoveText("e7e5", chess.UCI(), nil)
+fmt.Println(game) // 1.e4 e5  *
 ```
 
 #### Text Representation
@@ -698,8 +755,9 @@ fmt.Println(game.Position().Board().Draw())
 
 ### Moves
 
-Moves is a convenient API for accessing aligned positions, moves, and comments. Moves is useful when trying to understand detailed information about a game. Below is an
-example showing how to see which side castled first.
+`Game.Moves()` returns the main-line moves. For the moves with their
+comments, NAGs and positions, walk the nodes of `MoveTree().MainLine()`.
+Below is an example showing which side castled first.
 
 ```go
 package main
@@ -708,7 +766,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/corentings/chess/v2"
+	"github.com/corentings/chess/v3"
 )
 
 func main() {
@@ -717,28 +775,191 @@ func main() {
 		panic(err)
 	}
 	defer f.Close()
-	pgn, err := chess.PGN(f)
+	game, err := chess.ParsePGN(f)
 	if err != nil {
 		panic(err)
 	}
-	game := chess.NewGame(pgn)
-	color := chess.NoColor
-	for _, mh := range game.Moves() {
-		if mh.HasTag(chess.KingSideCastle) || mh.HasTag(chess.QueenSideCastle) {
-			color = mh.Position().Turn()
-			break
+	for _, node := range game.MoveTree().MainLine() {
+		m := node.Move()
+		if m.HasTag(chess.KingSideCastle) || m.HasTag(chess.QueenSideCastle) {
+			// The side that castled is the side to move before this node.
+			fmt.Println(node.Parent().Position().Turn().Name(), "castled first")
+			return
 		}
 	}
-	switch color {
-	case chess.White:
-		fmt.Println("white castled first")
-	case chess.Black:
-		fmt.Println("black castled first")
-	default:
-		fmt.Println("no side castled")
+	fmt.Println("no side castled")
+}
+```
+
+## Perft
+
+[Perft](https://www.chessprogramming.org/Perft) (performance test) is the
+standard correctness and performance benchmark for a chess move generator: it
+counts every legal move sequence of a given length reachable from a starting
+position. This package exposes Perft on `*Position`; the traversal uses the
+same legality rules that govern normal play while applying moves through an
+internal make/unmake path for performance.
+
+### Bulk node count
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/corentings/chess/v3"
+)
+
+func main() {
+	pos := chess.StartingPosition()
+	fmt.Println("startpos d5:", pos.Perft(5)) // 4 865 609
+	fmt.Println("startpos d6:", pos.Perft(6)) // 119 060 324
+}
+```
+
+A depth of 0 returns 1 (the position itself counts as a leaf). A position with
+no legal moves (checkmate or stalemate) returns 0 for any depth greater than 0.
+
+### Per-move breakdown (`Divide`)
+
+`Divide` returns the per-root-move Perft breakdown as a map from each legal
+move to its leaf count. It is the standard way to localize a divergence when
+two move generators disagree at a given depth.
+
+```go
+package main
+
+import (
+	"fmt"
+	"sort"
+
+	"github.com/corentings/chess/v3"
+)
+
+func main() {
+	pos := chess.StartingPosition()
+	results := pos.Divide(1)
+
+	keys := make([]chess.Move, 0, len(results))
+	for m := range results {
+		keys = append(keys, m)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		return keys[i].String() < keys[j].String()
+	})
+	for _, m := range keys {
+		fmt.Printf("%s: %d\n", m, results[m])
 	}
 }
 ```
+
+Map iteration order is unspecified; sort by `Move.String()` for a stable
+display. Move strings are long-algebraic (`s1s2` plus a promotion suffix) and
+are intended for debugging, not for chess notation.
+
+### Canonical positions
+
+The package's Perft tests verify six canonical positions from
+[chessprogramming.org/Perft_Results](https://www.chessprogramming.org/Perft_Results)
+through depth 4–6.
+
+## Move Tree
+
+A `Game` owns a `MoveTree` containing the moves that have been played. The root
+is a synthetic position node before any move has been played. Each non-root
+`MoveNode` holds the `Move` it represents, its `Position` after the move, its
+parent and ordered continuations, plus comments, NAGs, and `[%clk ...]`-style
+command annotations. The first continuation is the main line; later
+continuations are variations.
+
+Use `Game.Move`, `Game.UnsafeMove`, `Game.MoveText`, or
+`Game.UnsafeMoveText` to play moves on the active cursor. Those methods keep
+game legality, terminal outcome guards, and result evaluation in sync with the
+tree. `MoveTree` exposes traversal, cursor navigation, and variation editing;
+it does not expose a public API for advancing the active game state directly.
+
+The v2 names `Game.PushMove`, `Game.PushNotationMove`, and
+`Game.UnsafePushNotationMove` are gone; see [MIGRATION.md](MIGRATION.md).
+
+```go
+package main
+
+import (
+	"fmt"
+
+	"github.com/corentings/chess/v3"
+)
+
+func main() {
+	g := chess.NewGame()
+	g.MoveText("e4", chess.SAN(), nil)
+	g.MoveText("e5", chess.SAN(), nil)
+
+	// Walk the main line.
+	for _, n := range g.MoveTree().MainLine() {
+		fmt.Printf("%s ", n.Move())
+	}
+	fmt.Println()
+}
+```
+
+```go
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/corentings/chess/v3"
+)
+
+func main() {
+	g, _ := chess.ParsePGN(strings.NewReader(
+		`[Result "*"] 1. e4 e5 (1... c5 {Sicilian}) 2. Nf3 *`,
+	))
+
+	tree := g.MoveTree()
+	e4 := tree.Root().MainContinuation() // first move of the main line
+
+	// Walk the main line by following the main continuation at each node.
+	fmt.Print("main: ")
+	for n := e4; n != nil; n = n.MainContinuation() {
+		fmt.Printf("%s ", n.Move())
+	}
+	fmt.Println()
+
+	// Enumerate sideline variations at e4.
+	fmt.Print("variations at e4: ")
+	for _, v := range e4.Variations() {
+		fmt.Printf("%s ", v.Move())
+	}
+	fmt.Println()
+}
+```
+
+Useful APIs over the tree:
+
+- `Game.MoveTree() *MoveTree` — returns the game tree and active cursor.
+- `MoveTree.Root() *MoveNode` — root position node.
+- `MoveTree.Current() *MoveNode` — active cursor node.
+- `MoveTree.MainLine() []*MoveNode` — main-line nodes, excluding the root.
+- `MoveNode.MainContinuation() *MoveNode` — main-line continuation.
+- `MoveNode.Continuations() []*MoveNode` — all continuations, main line
+  first (`ContinuationsSeq()` iterates without allocating).
+- `MoveNode.Variations() []*MoveNode` — sideline continuations.
+- `MoveTree.AddVariation(parent *MoveNode, move Move) (*MoveNode, error)` —
+  validate and append a sideline.
+- `MoveTree.GoForward()`, `GoBack()`, `GoToContinuation(i)`, `GoTo(node)`,
+  `GoToStart()`, `GoToEnd()` — move the cursor. The cursor *is* the game's
+  current position: `Game.Position()`, `Game.LegalMoves()` and the move
+  methods all act on it. Moves played away from the end of the main line add
+  variations; the game's outcome belongs to the main line.
+- `node.Move()`, `node.Position()`, `node.Comments()`, `node.NAGs()`,
+  `node.Continuations()`, and `node.Parent()` — per-node data.
+
+Perft does not store its results in the game tree; it walks a temporary move
+tree internally, so it does not affect the `MoveTree` you see from `Game`.
 
 ## Performance
 
@@ -754,13 +975,22 @@ The benchmarks can be run with the following command:
 go test -bench=.
 ```
 
-Results from the baseline 2015 MBP:
+Results vary by hardware. For comparative benchmarking use
+[`benchstat`](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat):
 
 ```
-BenchmarkBitboardReverse-4              2000000000               1.01 ns/op
-BenchmarkStalemateStatus-4                500000              3116 ns/op
-BenchmarkInvalidStalemateStatus-4         500000              2290 ns/op
-BenchmarkPositionHash-4                  1000000              1864 ns/op
-BenchmarkValidMoves-4                     100000             13445 ns/op
-BenchmarkPGN-4                               300           5549192 ns/op
+go test -bench=. -count=10 > new.txt
+benchstat base.txt new.txt
 ```
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full benchmark workflow.
+
+The v3.0.0-beta.2 PGN decode work was measured with:
+
+```
+go test -run '^$' -bench '^BenchmarkPGN_FullGameDecode_(BigBig|Big|CompleteGameDetails|ExpandVariations)$' -benchmem -count=6 ./
+```
+
+On the project `big_big.pgn` fixture, `BenchmarkPGN_FullGameDecode_BigBig`
+improved from roughly `1.48s/op` and `6.62M allocs/op` to roughly `0.91s/op`
+and `5.55M allocs/op` on the maintainer benchmark machine.

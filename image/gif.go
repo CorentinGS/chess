@@ -11,243 +11,277 @@ import (
 	"io"
 	"strings"
 
-	"github.com/corentings/chess/v2"
-	"github.com/corentings/chess/v2/image/internal"
 	"github.com/srwiley/oksvg"
 	"github.com/srwiley/rasterx"
 	"golang.org/x/image/font"
-	"golang.org/x/image/font/basicfont"
+	"golang.org/x/image/font/gofont/goregular"
+	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
+
+	"github.com/corentings/chess/v3"
 )
 
-// GIF writes an animated GIF of the given board positions. Delay is measured in
-// hundredths of a second, as in the standard library's image/gif package.
-// GIF also takes options which can customize the board output.
-func GIF(w io.Writer, boards []*chess.Board, delay int, opts ...func(*encoder)) error {
-	if len(boards) == 0 {
-		return errors.New("image: GIF requires at least one board")
+const (
+	// maxGIFSize is the largest value of the 16-bit GIF size and delay fields.
+	maxGIFSize     = 0xffff
+	maxPaletteSize = 256
+	// markAlpha is markOpacity as an 8-bit alpha value.
+	markAlpha = 51
+)
+
+// GIF writes an animated GIF of the given positions, one frame per position.
+// The animation loops forever. Delay is the time between frames in hundredths
+// of a second, as in the standard library's image/gif package.
+//
+// It takes the same options as SVG; nil uses the defaults. Marks apply to
+// every frame.
+func GIF(w io.Writer, positions []*chess.Position, delay int, opts *Options) error {
+	if w == nil {
+		return errors.New("image: nil writer")
 	}
-	if delay < 0 || delay > 0xffff {
-		return errors.New("image: GIF delay must be between 0 and 65535 hundredths of a second")
+	if len(positions) == 0 {
+		return errors.New("image: GIF requires at least one position")
 	}
-	for _, board := range boards {
-		if board == nil {
-			return errors.New("image: GIF cannot encode a nil board")
+	if delay < 0 || delay > maxGIFSize {
+		return fmt.Errorf("image: GIF delay must be between 0 and %d hundredths of a second", maxGIFSize)
+	}
+	for _, pos := range positions {
+		if pos == nil || pos.Board() == nil {
+			return errors.New("image: nil position")
 		}
 	}
 
-	e := newEncoder(w, opts)
-	pieceSprites, err := loadPieceSprites()
+	o := normalizeOptions(opts)
+	if o.squareSize > maxGIFSize/8 {
+		return fmt.Errorf("image: GIF square size must be at most %d", maxGIFSize/8)
+	}
+	r, err := newGIFRenderer(o)
 	if err != nil {
 		return err
 	}
-	background := drawBoardBackground(e)
-	canvas := stdimage.NewRGBA(background.Bounds())
-	draw.Draw(canvas, canvas.Bounds(), background, background.Bounds().Min, draw.Src)
-	framePalette := gifPalette(e)
 
 	frames := &gif.GIF{
-		Image:     make([]*stdimage.Paletted, 0, len(boards)),
-		Delay:     make([]int, 0, len(boards)),
-		LoopCount: 0,
+		Image: make([]*stdimage.Paletted, 0, len(positions)),
+		Delay: make([]int, 0, len(positions)),
 		Config: stdimage.Config{
-			ColorModel: framePalette,
-			Width:      boardWidth,
-			Height:     boardHeight,
+			ColorModel: r.palette,
+			Width:      r.canvas.Bounds().Dx(),
+			Height:     r.canvas.Bounds().Dy(),
 		},
 	}
-	var previous map[chess.Square]chess.Piece
-	for _, board := range boards {
-		current := board.SquareMap()
-		changedBounds := stdimage.Rectangle{}
-		ranks, files := boardOrder(e.perspective)
-		for row, rank := range ranks {
-			for column, file := range files {
-				square := chess.NewSquare(file, rank)
-				piece := current[square]
-				if previous != nil && previous[square] == piece {
-					continue
-				}
-				squareBounds := stdimage.Rect(column*sqWidth, row*sqHeight, (column+1)*sqWidth, (row+1)*sqHeight)
-				redrawGIFSquare(canvas, background, squareBounds, square, row, column, piece, e, pieceSprites)
-				changedBounds = changedBounds.Union(squareBounds)
-			}
-		}
-		if changedBounds.Empty() {
-			changedBounds = stdimage.Rect(0, 0, 1, 1)
-		}
-		frames.Image = append(frames.Image, quantizeFrame(canvas, changedBounds, framePalette))
+	for _, pos := range positions {
+		frames.Image = append(frames.Image, r.frame(pos.Board().SquareMap()))
 		frames.Delay = append(frames.Delay, delay)
-		previous = current
 	}
-
-	if err := gif.EncodeAll(w, frames); err != nil {
+	if err = gif.EncodeAll(w, frames); err != nil {
 		return fmt.Errorf("image: encode GIF: %w", err)
 	}
 	return nil
 }
 
-func loadPieceSprites() (map[chess.Piece]*stdimage.RGBA, error) {
-	return loadPieceSpritesFrom(internal.MustSVG)
+// gifRenderer draws successive positions on one canvas, so that each frame
+// only holds the squares that changed since the previous one.
+type gifRenderer struct {
+	opts     renderOptions
+	sprites  map[chess.Piece]*stdimage.RGBA
+	face     font.Face
+	palette  color.Palette
+	canvas   *stdimage.RGBA
+	previous map[chess.Square]chess.Piece
 }
 
-func loadPieceSpritesFrom(readSVG func(string) string) (map[chess.Piece]*stdimage.RGBA, error) {
-	sprites := make(map[chess.Piece]*stdimage.RGBA, 12)
-	for pieceType, name := range pieceTypeMap {
-		if pieceType == chess.NoPieceType {
-			continue
+func newGIFRenderer(o renderOptions) (*gifRenderer, error) {
+	sprites, err := loadPieceSprites(o.squareSize)
+	if err != nil {
+		return nil, err
+	}
+	face, err := coordinateFace(o.squareSize)
+	if err != nil {
+		return nil, err
+	}
+	boardSize := o.squareSize * 8
+	return &gifRenderer{
+		opts:    o,
+		sprites: sprites,
+		face:    face,
+		palette: gifPalette(o),
+		canvas:  stdimage.NewRGBA(stdimage.Rect(0, 0, boardSize, boardSize)),
+	}, nil
+}
+
+// frame draws the squares that differ from the previous frame and returns the
+// area that contains them.
+func (r *gifRenderer) frame(current map[chess.Square]chess.Piece) *stdimage.Paletted {
+	changed := stdimage.Rectangle{}
+	size := r.opts.squareSize
+	ranks, files := rankAndFileOrder(r.opts.perspective)
+	for row, rank := range ranks {
+		for column, file := range files {
+			sq := chess.NewSquare(file, rank)
+			if r.previous != nil && r.previous[sq] == current[sq] {
+				continue
+			}
+			bounds := stdimage.Rect(column*size, row*size, (column+1)*size, (row+1)*size)
+			r.drawSquare(bounds, sq, current[sq])
+			if !r.opts.hideCoordinates {
+				r.drawCoordinates(bounds, sq, column == 0, row == len(ranks)-1)
+			}
+			changed = changed.Union(bounds)
 		}
-		for _, color := range []chess.Color{chess.White, chess.Black} {
-			filename := fmt.Sprintf("pieces/%s%s.svg", color.String(), name)
-			svgData := readSVG(filename)
-			sprite, err := parsePieceSprite(filename, svgData)
+	}
+	r.previous = current
+	if changed.Empty() {
+		// A GIF frame cannot be empty.
+		changed = stdimage.Rect(0, 0, 1, 1)
+	}
+	frame := stdimage.NewPaletted(changed, r.palette)
+	draw.Draw(frame, changed, r.canvas, changed.Min, draw.Src)
+	return frame
+}
+
+func (r *gifRenderer) drawSquare(bounds stdimage.Rectangle, sq chess.Square, p chess.Piece) {
+	fill := stdimage.NewUniform(opaqueColor(squareColor(r.opts, sq)))
+	draw.Draw(r.canvas, bounds, fill, stdimage.Point{}, draw.Src)
+	if mark, ok := r.opts.marks[sq]; ok {
+		draw.Draw(r.canvas, bounds, stdimage.NewUniform(translucentMark(mark)), stdimage.Point{}, draw.Over)
+	}
+	if sprite := r.sprites[p]; sprite != nil {
+		draw.Draw(r.canvas, bounds, sprite, stdimage.Point{}, draw.Over)
+	}
+}
+
+// drawCoordinates places the labels like svgRenderer.renderCoordinates.
+func (r *gifRenderer) drawCoordinates(bounds stdimage.Rectangle, sq chess.Square, showRank, showFile bool) {
+	size := r.opts.squareSize
+	textColor := r.opts.darkSquare
+	if isDarkSquare(sq) {
+		textColor = r.opts.lightSquare
+	}
+	drawer := font.Drawer{
+		Dst:  r.canvas,
+		Src:  stdimage.NewUniform(opaqueColor(textColor)),
+		Face: r.face,
+	}
+	if showRank {
+		drawer.Dot = fixed.P(bounds.Min.X+size/20, bounds.Min.Y+size*5/20)
+		drawer.DrawString(sq.Rank().String())
+	}
+	if showFile {
+		label := sq.File().String()
+		width := drawer.MeasureString(label).Ceil()
+		drawer.Dot = fixed.P(bounds.Min.X+size*19/20-width, bounds.Min.Y+size-size/15)
+		drawer.DrawString(label)
+	}
+}
+
+func coordinateFace(squareSize int) (font.Face, error) {
+	parsed, err := opentype.Parse(goregular.TTF)
+	if err != nil {
+		return nil, fmt.Errorf("image: parse coordinate font: %w", err)
+	}
+	face, err := opentype.NewFace(parsed, &opentype.FaceOptions{
+		Size:    float64(coordinateFontSize(squareSize)),
+		DPI:     72, // one point is one pixel
+		Hinting: font.HintingFull,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("image: load coordinate font: %w", err)
+	}
+	return face, nil
+}
+
+func loadPieceSprites(squareSize int) (map[chess.Piece]*stdimage.RGBA, error) {
+	sprites := make(map[chess.Piece]*stdimage.RGBA, len(pieceSVGs))
+	for _, c := range []chess.Color{chess.White, chess.Black} {
+		for pieceType := range pieceTypeMap {
+			if pieceType == chess.NoPieceType {
+				continue
+			}
+			p := chess.NewPiece(pieceType, c)
+			name := pieceFileName(p)
+			svg, err := piecesFS.ReadFile(name)
+			if err != nil {
+				return nil, fmt.Errorf("image: read piece SVG %q: %w", name, err)
+			}
+			sprite, err := rasterizePiece(name, string(svg), squareSize)
 			if err != nil {
 				return nil, err
 			}
-			sprites[chess.NewPiece(pieceType, color)] = sprite
+			sprites[p] = sprite
 		}
 	}
 	return sprites, nil
 }
 
-func parsePieceSprite(filename, svgData string) (*stdimage.RGBA, error) {
-	icon, err := oksvg.ReadIconStream(strings.NewReader(svgData), oksvg.StrictErrorMode)
+func rasterizePiece(name, svg string, squareSize int) (*stdimage.RGBA, error) {
+	icon, err := oksvg.ReadIconStream(strings.NewReader(svg), oksvg.StrictErrorMode)
 	if err != nil {
-		return nil, fmt.Errorf("image: parse piece SVG %q: %w", filename, err)
+		return nil, fmt.Errorf("image: parse piece SVG %q: %w", name, err)
 	}
-	sprite := stdimage.NewRGBA(stdimage.Rect(0, 0, sqWidth, sqHeight))
-	icon.SetTarget(0, 0, sqWidth, sqHeight)
-	scanner := rasterx.NewScannerGV(sqWidth, sqHeight, sprite, sprite.Bounds())
-	icon.Draw(rasterx.NewDasher(sqWidth, sqHeight, scanner), 1)
+	// The assets declare a size but no viewBox, which scaling needs.
+	icon.ViewBox.W, icon.ViewBox.H = pieceBaseSize, pieceBaseSize
+	icon.SetTarget(0, 0, float64(squareSize), float64(squareSize))
+	sprite := stdimage.NewRGBA(stdimage.Rect(0, 0, squareSize, squareSize))
+	scanner := rasterx.NewScannerGV(squareSize, squareSize, sprite, sprite.Bounds())
+	icon.Draw(rasterx.NewDasher(squareSize, squareSize, scanner), 1)
 	return sprite, nil
 }
 
-func boardOrder(perspective chess.Color) ([]chess.Rank, []chess.File) {
-	ranks := orderOfRanks
-	files := orderOfFiles
-	if perspective == chess.Black {
-		ranks = orderOfRanksBlack
-		files = orderOfFilesBlack
+// gifPalette holds the exact board colors, then general-purpose ones for the
+// anti-aliased piece and label edges.
+func gifPalette(o renderOptions) color.Palette {
+	p := make(color.Palette, 0, maxPaletteSize)
+	for _, c := range []color.Color{o.lightSquare, o.darkSquare, color.Black, color.White} {
+		p = appendUniqueColor(p, opaqueColor(c))
 	}
-	return ranks, files
-}
-
-func drawBoardBackground(e *encoder) *stdimage.RGBA {
-	frame := stdimage.NewRGBA(stdimage.Rect(0, 0, boardWidth, boardHeight))
-	ranks, files := boardOrder(e.perspective)
-	for row, rank := range ranks {
-		for column, file := range files {
-			square := chess.NewSquare(file, rank)
-			rect := stdimage.Rect(column*sqWidth, row*sqHeight, (column+1)*sqWidth, (row+1)*sqHeight)
-			draw.Draw(frame, rect, stdimage.NewUniform(opaqueColor(e.colorForSquare(square))), stdimage.Point{}, draw.Src)
-			if mark, ok := e.marks[square]; ok {
-				draw.Draw(frame, rect, stdimage.NewUniform(markColor(mark)), stdimage.Point{}, draw.Over)
-			}
+	// Go through the squares in order: map order would change the output
+	// from one call to the next.
+	for sq := chess.A1; sq <= chess.H8; sq++ {
+		if mark, ok := o.marks[sq]; ok {
+			p = appendUniqueColor(p, markedColor(squareColor(o, sq), mark))
 		}
-	}
-	return frame
-}
-
-func redrawGIFSquare(canvas, background *stdimage.RGBA, bounds stdimage.Rectangle, square chess.Square, row, column int, piece chess.Piece, e *encoder, sprites map[chess.Piece]*stdimage.RGBA) {
-	draw.Draw(canvas, bounds, background, bounds.Min, draw.Src)
-	if piece != chess.NoPiece {
-		if sprite := sprites[piece]; sprite != nil {
-			draw.Draw(canvas, bounds, sprite, stdimage.Point{}, draw.Over)
-		}
-	}
-	drawCoordinates(canvas, square, row, column, e)
-}
-
-func drawCoordinates(dst draw.Image, square chess.Square, row, column int, e *encoder) {
-	if column == 0 {
-		drawLabel(dst, e.colorForText(square), square.Rank().String(), column*sqWidth+sqWidth/20, row*sqHeight+sqHeight*5/20)
-	}
-	if row == len(orderOfRanks)-1 {
-		labelWidth := font.MeasureString(basicfont.Face7x13, square.File().String()).Ceil()
-		x := column*sqWidth + sqWidth*19/20 - labelWidth
-		y := row*sqHeight + sqHeight - sqHeight/15
-		drawLabel(dst, e.colorForText(square), square.File().String(), x, y)
-	}
-}
-
-func drawLabel(dst draw.Image, c color.Color, label string, x, baseline int) {
-	drawer := font.Drawer{
-		Dst:  dst,
-		Src:  stdimage.NewUniform(opaqueColor(c)),
-		Face: basicfont.Face7x13,
-		Dot:  fixed.P(x, baseline),
-	}
-	drawer.DrawString(label)
-}
-
-func markColor(c color.Color) color.Color {
-	r, g, b, _ := opaqueColor(c).RGBA()
-	return color.NRGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: 51}
-}
-
-func quantizeFrame(src stdimage.Image, bounds stdimage.Rectangle, framePalette color.Palette) *stdimage.Paletted {
-	dst := stdimage.NewPaletted(bounds, framePalette)
-	draw.Draw(dst, bounds, src, bounds.Min, draw.Src)
-	return dst
-}
-
-func gifPalette(e *encoder) color.Palette {
-	pal := make(color.Palette, 0, 256)
-	for _, c := range []color.Color{
-		e.light,
-		e.dark,
-		color.Black,
-		color.White,
-		e.colorForText(chess.A1),
-	} {
-		pal = appendUniqueColor(pal, opaqueColor(c))
-	}
-	for square, mark := range e.marks {
-		pal = appendUniqueColor(pal, blendedColor(e.colorForSquare(square), mark))
 	}
 	for _, c := range palette.Plan9 {
-		pal = appendUniqueColor(pal, opaqueColor(c))
-		if len(pal) == 256 {
-			break
-		}
-	}
-	return pal
-}
-
-func appendUniqueColor(p color.Palette, c color.Color) color.Palette {
-	c = color.RGBAModel.Convert(c)
-	for _, existing := range p {
-		if colorsEqual(existing, c) {
-			return p
-		}
-	}
-	if len(p) < 256 {
-		return append(p, c)
+		p = appendUniqueColor(p, c)
 	}
 	return p
 }
 
-func opaqueColor(c color.Color) color.Color {
-	r, g, b, a := c.RGBA()
-	if a == 0 {
-		return color.RGBA{A: 255}
+func appendUniqueColor(p color.Palette, c color.Color) color.Palette {
+	c = color.RGBAModel.Convert(c)
+	if len(p) >= maxPaletteSize {
+		return p
 	}
-	return color.RGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: 255}
+	for _, existing := range p {
+		if existing == c {
+			return p
+		}
+	}
+	return append(p, c)
 }
 
-func blendedColor(base, overlay color.Color) color.Color {
-	br, bg, bb, _ := opaqueColor(base).RGBA()
-	or, og, ob, _ := opaqueColor(overlay).RGBA()
-	return color.RGBA{
-		R: uint8((br*4 + or) / 5 >> 8),
-		G: uint8((bg*4 + og) / 5 >> 8),
-		B: uint8((bb*4 + ob) / 5 >> 8),
-		A: 255,
+func squareColor(o renderOptions, sq chess.Square) color.Color {
+	if isDarkSquare(sq) {
+		return o.darkSquare
 	}
+	return o.lightSquare
 }
 
-func colorsEqual(a, b color.Color) bool {
-	ar, ag, ab, aa := a.RGBA()
-	br, bg, bb, ba := b.RGBA()
-	return ar == br && ag == bg && ab == bb && aa == ba
+// opaqueColor drops the alpha channel, as colorToHex does for SVG.
+func opaqueColor(c color.Color) color.RGBA {
+	r, g, b, _ := c.RGBA()
+	return color.RGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: 0xff}
+}
+
+func translucentMark(c color.Color) color.NRGBA {
+	o := opaqueColor(c)
+	return color.NRGBA{R: o.R, G: o.G, B: o.B, A: markAlpha}
+}
+
+// markedColor returns the color that drawSquare produces for a marked square.
+func markedColor(base, mark color.Color) color.Color {
+	px := stdimage.NewRGBA(stdimage.Rect(0, 0, 1, 1))
+	px.Set(0, 0, opaqueColor(base))
+	draw.Draw(px, px.Bounds(), stdimage.NewUniform(translucentMark(mark)), stdimage.Point{}, draw.Over)
+	return px.At(0, 0)
 }

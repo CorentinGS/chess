@@ -1,9 +1,162 @@
 # Changelog
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
-- - -
 ## Unreleased
 
+- - -
+## v3.0.0-beta.7 - 2026-12-31
+
+#### Breaking Changes
+- rename `image.SVGOptions` to `image.Options`, since `image.GIF()` takes it too.
+
+#### Dependencies
+- update `rasterx`.
+
+- - -
+## v3.0.0-beta.6 - 2026-12-31
+
+#### Features
+- add `image.GIF()`, which writes an animated GIF from a list of positions. It
+  takes the same `SVGOptions` as `image.SVG()`. The `image` package now depends
+  on `oksvg`, `rasterx` and `golang.org/x/image`.
+
+#### Dependencies
+- the module now requires Go 1.26.
+
+#### Performance
+- `PGNEvents` makes about half as many allocations.
+
+#### Documentation
+- fix the examples of the README files, and complete MIGRATION.md.
+
+#### Fixes
+- fix the invalid fill color of the black queen and rook SVGs.
+- `LongAlgebraic` decoding accepts the full origin square of piece moves, such
+  as `Ng1f3`; it rejected most of the moves that it encodes itself.
+- `NoSquare.String()` returns `-` instead of panicking.
+- PGN decoding: a reader that fails mid-stream now returns its error instead
+  of looping forever; `PGNDecoder.Decode`, `PGNGames` and `PGNRecords`
+  surface the read failure to the caller.
+- PGN decoding: a tagless game preceded by a `;` comment containing a `1` is
+  no longer silently dropped, and input whose buffered data ends on that `1`
+  no longer panics.
+
+- - -
+## v3.0.0-beta.5 - 2026-10-18
+
+#### Breaking Changes
+- remove the deprecated `Game.PushMove`, `Game.PushMoveText`, and
+  `Game.UnsafePushMoveText` wrappers; use `Game.MoveText` /
+  `Game.UnsafeMoveText`.
+- remove the deprecated `ColorFromString`, `SquareFromString`,
+  `PieceTypeFromString`, and `PieceTypeFromByte`; use the `Parse*` helpers.
+- remove `GetPolyglotHashes`, which leaked a mutable slice over the package's
+  static Polyglot table.
+- unexport the PGN `Parser` type; it had no public constructor.
+- move `uci.FakeAdapter` out of the public API into the package tests.
+- use "legal" for every move list: `ValidMoves` becomes `LegalMoves` on
+  `Game` and `Position`, and `Position.ValidMovesIter` becomes
+  `Position.LegalMovesSeq() iter.Seq[Move]`. `Position.ValidMovesUnsafe` is
+  now internal.
+- replace `Position.UnsafeMoves` (only the illegal subset) with
+  `Position.PseudoLegalMoves`; remove `Game.UnsafeMoves`.
+- make the PGN lexer internal: `Lexer`, `NewLexer`, `Token`, `TokenType` and
+  its 33 constants (`EOF`, `SQUARE`, `CHECKMATE`, `NullMove`, ...) are no
+  longer exported. `ParserError` keeps `Message`, `TokenValue` and
+  `Position`; its `TokenType` field is now unexported.
+- move Polyglot opening books to the new `polyglot` package: `polyglot.Book`,
+  `Load`, `LoadBytes`, `NewBook`, `Entry`, `RawMove`, `WeightedMove`,
+  `EncodeMove`, `DecodeMove`; `ChessMoves` becomes `Moves` and `ToMoveMap`
+  becomes `WeightedMoves`. `PieceType.ToPolyglotPromotionValue` is removed.
+- rename tag accessors to `Game.Tag`, `Game.SetTag` (no return value) and
+  `Game.RemoveTag`; unexport `TagPairs`. Rename `MoveNode.GetCommand` to
+  `MoveNode.Command`.
+- rename the FEN accessors: `Position.FEN()` is the FEN (`String()` still
+  returns it), `XFENString` becomes `CanonicalFEN`, `PositionKey` becomes
+  `FENKey`.
+- return `Bitboard` from `Board.AttacksFrom` and `Position.Checkers`.
+- iterators return `iter.Seq`: `Bitboard.Squares()`, `MoveNode.ContinuationsSeq()`
+  (was `ChildrenIter`), `Position.LegalMovesSeq()`.
+- replace `Board.Draw2(perspective, darkMode)` with
+  `Board.DrawWith(DrawOptions)`.
+- add the `GameOption` and `uci.EngineOption` types; `uci.Debug` becomes the
+  constructor `uci.Debug()`.
+- rename `uci.Engine.Getpid` to `Pid`.
+- `Game.NullMove` takes `*MoveInsertOptions` like the other move methods.
+- remove `MoveNode.Number`, an undocumented alias of `FullMoveNumber`.
+- make `PGNRenderer` and `DefaultPGNRenderer` internal; use `Game.String` and
+  `Game.WritePGN`.
+- rename `Position.Status` to `Position.Method` and `Setup.FullMoveNo` to
+  `Setup.FullMoveNumber`.
+- `NewBoard`, `Board.Flip`, `Board.Rotate` and `Board.Transpose` no longer
+  return an error; they could not fail.
+- remove `Game.MoveList`, `MoveList` and `MoveListEntry`; use `Game.Moves` or
+  the nodes of `MoveTree().MainLine()`.
+- in `polyglot`, `RawMove.ToMove` is `ChessMove` and `FindMoves` is `Entries`.
+- rename `Move.S1`, `S2` and `Promo` to `From`, `To` and `Promotion`, like
+  `RawMoveText`.
+- replace `Game.SetOutcomeMethod(OutcomeMethodPair)` with
+  `Game.SetOutcome(outcome, method)`; remove `OutcomeMethodPair`.
+- remove `ValidateSAN`; use `SAN().ValidateSyntax`.
+- rename `DecodePGNGamesParallel` to `PGNGamesParallel`.
+- move `MainChild` and `Variations` from `MoveTree` (taking a node) to
+  `MoveNode`, named `MoveNode.MainContinuation` and `MoveNode.Variations`;
+  `MoveTree.Continuations(n)` becomes `MoveNode.Continuations()` and
+  `MoveNode.Children` is renamed to match.
+- `MoveNode.SetComment` replaces the comment text but keeps commands such as
+  `[%clk]`; it used to delete them.
+- remove `PieceType.Bytes`; `PieceType.String` gives the same letter.
+- name the `MoveTree` cursor moves consistently: `Forward(i)` becomes
+  `GoToContinuation(i)`, `Goto` becomes `GoTo`, `Reset` becomes `GoToStart`;
+  `NavigateToMainLine` is removed and `GoToEnd` is added.
+- `uci.Cmd` is reduced to `String` and `IsDone`, so any such type can be
+  run (e.g. a raw `debug on`); `Handle` and `LockRequired` are internal.
+- remove `HashFromFEN`; use `ParseFEN(fen)` and `ZobristHash()`, which also
+  validates the position.
+- make the lexer diagnostics internal: `PGNError` and the
+  `ErrUnterminatedComment`, `ErrUnterminatedQuote`, `ErrInvalidCommand`,
+  `ErrInvalidPiece`, `ErrInvalidSquare`, `ErrInvalidRank` constructors never
+  reached callers.
+- `Position.Ply()` now counts half-moves played (0 at the start, 1 after
+  1.e4), matching `MoveNode.Ply()`; it used to be one higher.
+
+#### Performance
+- `NewBoard` reads its map once instead of once per piece kind, making
+  `ParseFEN` about 6x faster (15 µs to 2.6 µs on the starting position).
+
+#### Fixes
+- a finished game accepts moves played from an earlier node: they become
+  variations and keep the game's outcome, which belongs to the main line.
+  Only extending the main line of a finished game returns
+  `ErrGameAlreadyEnded`; promoting a line re-evaluates the outcome.
+- PGN framing: a game without tags is no longer dropped when it precedes a
+  tagged game or contains a `[%...]` command, consecutive games without tags
+  are split, and a leading UTF-8 byte order mark is skipped.
+- `Position.Update`, `ApplyInPlace` and `Game.UnsafeMove` infer the en passant
+  and standard castling tags of a move built with `NewMove`; before, the rook
+  or the captured pawn was left in place.
+- every illegal-move error wraps `ErrIllegalMove`, including SAN and UCI move
+  text and PGN decoding; `ParserError` gains `Unwrap` so `errors.Is` reaches
+  the cause.
+- PGN header errors no longer repeat the "invalid PGN" prefix, and
+  `PGNRecord.Decode` errors now wrap `ErrInvalidPGN` like the other decoders.
+
+#### Features
+- add the `TimeForfeit`, `Abandoned`, `Adjudication` and `RulesInfraction`
+  methods; PGN decoding sets them from the `Termination` tag.
+- add `Game.Tags()`, which returns a copy of all PGN tags.
+- add `ParseFEN`, which returns a validated `*Position`.
+- add `Position.PseudoLegalMoves()`.
+- add `Position.FullMoveNumber()`, the FEN full-move field.
+- add `Position.Setup()`, the inverse of `NewPosition`.
+- add `MoveNode.RemoveCommand` and `MoveNode.SetCommentBlocks`.
+- `ApplyInPlace` is now covered by equivalence tests against `Update`.
+
+## v2.7.1 - 2026-12-31
+#### Bug Fixes
+- return `-` from `NoSquare.String()` instead of panicking.
+
+- - -
 ## v2.7.0 - 2026-12-28
 #### Features
 - add `image.GIF()` to write animated GIFs from a sequence of boards (#131).
@@ -19,18 +172,101 @@ All notable changes to this project will be documented in this file. See [conven
 - the module now requires Go 1.26 and adds `oksvg`, `rasterx` and `golang.org/x/image` for GIF output.
 
 - - -
-
 ## v2.6.1 - 2026-10-17
 #### Bug Fixes
 - stop writing alternatives to a variation's next move twice in PGN output, which produced PGN that could not be re-parsed (#104).
 
 - - -
-
 ## v2.6.0 - 2026-08-17
 #### Features
 - add `Board.AttacksFrom()` for piece attack-map queries (#126).
 
 - - -
+## v3.0.0-beta.4 - 2026-07-24
+
+#### Features
+- add first-class Chess960 (Fischer Random) support: `Variant`,
+  `Chess960Setup(index)`, all 960 indexed starts, variant-aware legal
+  castling, Shredder-FEN output with Shredder/X-FEN input, Chess960 PGN
+  Variant/SetUp/FEN round-trips, and binary variant persistence (ADR-022).
+- add Chess960 UCI support: `uciNotation` encodes castling in the
+  king-to-rook form (e.g. `e1h1`) and decodes both king-to-rook and
+  king-to-destination forms; the `uci` engine client negotiates
+  `UCI_Chess960` when the engine advertises it (ADR-023).
+- add `EmptySetup`, `InitialSetup`, `Setup.SwapTurn`, and `Setup.Mirror` for
+  explicit position construction and analysis.
+- relax FEN import: accept one to six fields, whitespace separators, and
+  fullmove number zero while preserving canonical output.
+
+#### Fixes
+- add `ErrInvalidFEN` and `ErrInvalidPGN`; FEN/PGN parsing now wraps typed
+  sentinel errors so callers can use `errors.Is`.
+- correct the v3 hash migration documentation: removed hash APIs have no
+  deprecated compatibility path.
+- - -
+## v3.0.0-beta.3 - 2026-07-20
+
+#### Breaking Changes
+- remove `Position.ChangeTurn()` (dead: no internal callers; turn mutation is not a public operation).
+- remove `Game.Comments()` and the unexported `Game.comments` field; move annotations live on `MoveNode` (amends ADR-011).
+- remove `GameScanned` and `TokenizeGame`; production PGN decode is lazy via `ParsePGN` / `PGNRecords` (and `parser.Parse` internally), driven by `lexerTokenSource`. The parser's `[]Token` test seam (`newParser`, `sliceTokenSource`, exported via `export_test.go:NewParser`) remains for state-machine unit tests (amends ADR-015).
+- remove `PositionCursor`; promote its methods onto `MoveTree` as `Peek`, `Forward(idx)`, `Goto(node)`, `Reset`. Remove `Game.Cursor()` and `MoveTree.Cursor()`. Position snapshots continue via `MoveNode.Position()` / `Game.Position()`; `MoveTree.Peek()` is a zero-copy alias. `Goto` rejects nodes from a different tree.
+
+#### Removed
+- remove dead internal helper `sortedCommandKeys` (pgn_renderer.go).
+
+#### Changed
+- `Game.copy()` no longer aliases the move tree; every caller (`Clone`, `UnmarshalText`, `Split`, the test `PGN` option) sets the tree explicitly. Removes a latent shared-tree footgun without changing observable behaviour.
+- consolidate PGN parse locality: `parsePGNText` and `lexerTokenSource` move from `framer.go` to `pgn.go`, next to the `Parser` they feed; `framer.go` is now honestly framing + the tokenize bridge.
+- relabel the move-text notation layer as codec internals: header comments on `notation.go` and `notation_resolver.go` (renamed from `san_resolver.go`); no behaviour change (ADR-013, ADR-016).
+- fix a cursor leak in PGN variation parsing on err returns: `parseVariation` (pgn.go) now uses `defer` to restore the active cursor so any err path inside a variation no longer strands the cursor inside the abandoned subtree (amends ADR-018).
+- `opening`: `DefaultBook()` initializes the default book lazily via `sync.Once` on first call, honoring ADR-005. Importing the package no longer parses the embedded ECO table or risks a panic at load time; the first call pays the one-time parse cost.
+
+- - -
+
+## v3.0.0-beta.2 - 2026-06-29
+
+#### Performance
+- speed up full PGN-to-`Game` decoding by resolving SAN moves from direct candidate origins instead of scanning every legal move.
+- reduce parsed position snapshot allocation count by storing board state directly inside internal `Position` values while keeping public defensive-copy APIs unchanged.
+- keep full PGN decode behavior compatible for move tags, checks, castling, promotions, en passant, variations, and parser errors.
+
+#### Documentation
+- document the v3 beta PGN decode performance profile and benchmark workflow.
+
+- - -
+
+## v3.0.0-beta.1 - 2026-06-19
+
+v3 is a major redesign implementing RFC-001.
+See [MIGRATION.md](MIGRATION.md) for a detailed guide to upgrading from v2.
+
+#### Breaking Changes
+- module path changed to `github.com/corentings/chess/v3`.
+- `Move` is now a 4-field value type (`s1`, `s2`, `promo`, `tags`), passed by value everywhere — `Move()` and `UnsafeMove()` accept `Move` not `*Move`.
+- UCI command globals replaced with struct literals: `CmdUCI{}`, `CmdIsReady{}`, `CmdUCINewGame{}`, etc.
+- `Game.Resign(color)` now returns `error`.
+- `Game.Outcome` and `Game.Method` merged into `Outcome` + `OutcomeMethodPair` with `SetOutcomeMethod`/`ClearOutcome`.
+- `Opening.Game()` returns a caller-owned clone of a pre-computed game.
+- `Position.Hash()` (MD5) removed; use `Position.ZobristHash()` (uint64). `ZobristHasher`/`NewChessHasher`/`NewZobristHasher`/`ZobristHashToUint64`/`GetPolyglotHashBytes` also removed; see MIGRATION.md.
+- `opening.Opening` renamed to `opening.Entry` (stuttered at call site).
+- `(*PolyglotBook).GetRandomMove` → `RandomMove`; `GetChessMoves` → `ChessMoves` (no `Get` prefix on non-trivial operations).
+
+#### Features
+- move tree with full variation support (`Variations`, `AddVariation`, `Split`).
+- extracted PGN renderer (`PGNRenderer`, `DefaultPGNRenderer`, `RenderGameTo`).
+- `Game.WritePGN(w)` for direct writer output.
+- UCI Adapter pattern (`Adapter`, `SubprocessAdapter`, `FakeAdapter`) for testability.
+- SVG image generation API: `SVG(w, *Position, *SVGOptions)` with `//go:embed` piece assets.
+- opening book: `NewBook(io.Reader)` for custom data, `DefaultBook()` singleton.
+- notation `Encode`/`Decode` with value semantics.
+
+#### Performance
+- incremental Zobrist hashing with `Position.ZobristHash()`.
+- mailbox `[64]Piece` for O(1) `Board.Piece()` lookups.
+- zero-allocation `BookECO.Find` via compact `uint32` move keys.
+- non-allocating `Position.SamePosition` fallback (direct struct comparison).
+- `Position.ValidMovesUnsafe()` and `Position.ValidMovesIter()` for allocation-sensitive callers.
 
 ## v2.5.1 - 2026-06-19
 #### Features

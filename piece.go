@@ -1,6 +1,9 @@
 package chess
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // Color represents the color of a chess piece.
 type Color int8
@@ -14,14 +17,16 @@ const (
 	Black
 )
 
-func ColorFromString(s string) Color {
+// ParseColor converts a FEN side-to-move character ("w" or "b") to a Color.
+// It returns an error for any other input.
+func ParseColor(s string) (Color, error) {
 	switch strings.ToLower(s) {
 	case "w":
-		return White
+		return White, nil
 	case "b":
-		return Black
+		return Black, nil
 	}
-	return NoColor
+	return NoColor, fmt.Errorf("chess: invalid color %q", s)
 }
 
 // Other returns the opposite color of the receiver.
@@ -83,29 +88,34 @@ func PieceTypes() [6]PieceType {
 	return [6]PieceType{King, Queen, Rook, Bishop, Knight, Pawn}
 }
 
-func PieceTypeFromByte(b byte) PieceType {
+// ParsePieceTypeFromByte parses a FEN piece-type character (case-insensitive)
+// into a PieceType. It returns an error for any other byte.
+func ParsePieceTypeFromByte(b byte) (PieceType, error) {
 	switch b {
-	case 'k':
-		return King
-	case 'q':
-		return Queen
-	case 'r':
-		return Rook
-	case 'b':
-		return Bishop
-	case 'n':
-		return Knight
-	case 'p':
-		return Pawn
+	case 'k', 'K':
+		return King, nil
+	case 'q', 'Q':
+		return Queen, nil
+	case 'r', 'R':
+		return Rook, nil
+	case 'b', 'B':
+		return Bishop, nil
+	case 'n', 'N':
+		return Knight, nil
+	case 'p', 'P':
+		return Pawn, nil
 	}
-	return NoPieceType
+	return NoPieceType, fmt.Errorf("chess: invalid piece type byte %q", b)
 }
 
-func PieceTypeFromString(s string) PieceType {
+// ParsePieceType parses a single-character piece notation into a PieceType.
+// It returns an error if the input is empty or longer than one character, or
+// if the character is not a valid piece type.
+func ParsePieceType(s string) (PieceType, error) {
 	if len(s) != 1 {
-		return NoPieceType
+		return NoPieceType, fmt.Errorf("chess: invalid piece type %q", s)
 	}
-	return PieceTypeFromByte(strings.ToLower(s)[0])
+	return ParsePieceTypeFromByte(strings.ToLower(s)[0])
 }
 
 func (p PieceType) String() string {
@@ -124,41 +134,6 @@ func (p PieceType) String() string {
 		return "p"
 	}
 	return ""
-}
-
-func (p PieceType) Bytes() []byte {
-	switch p {
-	case King:
-		return []byte{'k'}
-	case Queen:
-		return []byte{'q'}
-	case Rook:
-		return []byte{'r'}
-	case Bishop:
-		return []byte{'b'}
-	case Knight:
-		return []byte{'n'}
-	case Pawn:
-		return []byte{'p'}
-	case NoPieceType:
-		return []byte{}
-	}
-	return []byte{}
-}
-
-func (p PieceType) ToPolyglotPromotionValue() int {
-	switch p {
-	case Knight:
-		return 1
-	case Bishop:
-		return 2
-	case Rook:
-		return 3
-	case Queen:
-		return 4
-	default:
-		return 0
-	}
 }
 
 // Piece is a piece type with a color.
@@ -202,45 +177,49 @@ var allPieces = [12]Piece{
 	BlackKing, BlackQueen, BlackRook, BlackBishop, BlackKnight, BlackPawn,
 }
 
+//nolint:gochecknoglobals // Immutable lookup tables.
+var (
+	pieceTypes = [13]PieceType{
+		NoPieceType,
+		King, Queen, Rook, Bishop, Knight, Pawn,
+		King, Queen, Rook, Bishop, Knight, Pawn,
+	}
+	pieceColors = [13]Color{
+		NoColor,
+		White, White, White, White, White, White,
+		Black, Black, Black, Black, Black, Black,
+	}
+)
+
 // NewPiece returns the piece matching the PieceType and Color.
 // NoPiece is returned if the PieceType or Color isn't valid.
 func NewPiece(t PieceType, c Color) Piece {
-	for _, p := range allPieces {
-		if p.Color() == c && p.Type() == t {
-			return p
-		}
+	if t < King || t > Pawn {
+		return NoPiece
+	}
+	switch c {
+	case White:
+		return Piece(t)
+	case Black:
+		return Piece(int(t) + 6)
 	}
 	return NoPiece
 }
 
 // Type returns the type of the piece.
 func (p Piece) Type() PieceType {
-	switch p {
-	case WhiteKing, BlackKing:
-		return King
-	case WhiteQueen, BlackQueen:
-		return Queen
-	case WhiteRook, BlackRook:
-		return Rook
-	case WhiteBishop, BlackBishop:
-		return Bishop
-	case WhiteKnight, BlackKnight:
-		return Knight
-	case WhitePawn, BlackPawn:
-		return Pawn
+	if p < NoPiece || int(p) >= len(pieceTypes) {
+		return NoPieceType
 	}
-	return NoPieceType
+	return pieceTypes[p]
 }
 
 // Color returns the color of the piece.
 func (p Piece) Color() Color {
-	switch p {
-	case WhiteKing, WhiteQueen, WhiteRook, WhiteBishop, WhiteKnight, WhitePawn:
-		return White
-	case BlackKing, BlackQueen, BlackRook, BlackBishop, BlackKnight, BlackPawn:
-		return Black
+	if p < NoPiece || int(p) >= len(pieceColors) {
+		return NoColor
 	}
-	return NoColor
+	return pieceColors[p]
 }
 
 // String implements the fmt.Stringer interface.
@@ -252,7 +231,7 @@ func (p Piece) String() string {
 }
 
 // DarkString is equivalent to String() except colors reversed for terminal
-// windows in dark mode
+// windows in dark mode.
 func (p Piece) DarkString() string {
 	return pieceDarkUnicodes[int(p)]
 }

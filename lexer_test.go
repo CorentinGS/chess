@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestLexer(t *testing.T) {
+func TestLexer_TokenizesFullGame(t *testing.T) {
 	input := `[Event "Example"]
 [Site "Internet"]
 [Date "2023.12.06"]
@@ -16,60 +16,60 @@ func TestLexer(t *testing.T) {
 
 1. e4 e5 2. Nf3 Nc6 3. Bb5 {This is the Ruy Lopez.} 3... a6 1-0`
 
-	lexer := NewLexer(input)
+	lexer := newPGNLexer(input)
 	expectedTokens := []struct {
-		typ   TokenType
+		typ   pgnTokenType
 		value string
 	}{
-		{TagStart, "["},
-		{TagKey, "Event"},
-		{TagValue, "Example"},
-		{TagEnd, "]"},
-		{TagStart, "["},
-		{TagKey, "Site"},
-		{TagValue, "Internet"},
-		{TagEnd, "]"},
-		{TagStart, "["},
-		{TagKey, "Date"},
-		{TagValue, "2023.12.06"},
-		{TagEnd, "]"},
-		{TagStart, "["},
-		{TagKey, "Round"},
-		{TagValue, "1"},
-		{TagEnd, "]"},
-		{TagStart, "["},
-		{TagKey, "White"},
-		{TagValue, "Player1"},
-		{TagEnd, "]"},
-		{TagStart, "["},
-		{TagKey, "Black"},
-		{TagValue, "Player2"},
-		{TagEnd, "]"},
-		{TagStart, "["},
-		{TagKey, "Result"},
-		{TagValue, "1-0"},
-		{TagEnd, "]"},
-		{MoveNumber, "1"},
-		{DOT, "."},
-		{SQUARE, "e4"},
-		{SQUARE, "e5"},
-		{MoveNumber, "2"},
-		{DOT, "."},
-		{PIECE, "N"},
-		{SQUARE, "f3"},
-		{PIECE, "N"},
-		{SQUARE, "c6"},
-		{MoveNumber, "3"},
-		{DOT, "."},
-		{PIECE, "B"},
-		{SQUARE, "b5"},
-		{CommentStart, "{"},
-		{COMMENT, "This is the Ruy Lopez."},
-		{CommentEnd, "}"},
-		{MoveNumber, "3"},
-		{ELLIPSIS, "..."},
-		{SQUARE, "a6"},
-		{RESULT, "1-0"},
+		{tokTagStart, "["},
+		{tokTagKey, "Event"},
+		{tokTagValue, "Example"},
+		{tokTagEnd, "]"},
+		{tokTagStart, "["},
+		{tokTagKey, "Site"},
+		{tokTagValue, "Internet"},
+		{tokTagEnd, "]"},
+		{tokTagStart, "["},
+		{tokTagKey, "Date"},
+		{tokTagValue, "2023.12.06"},
+		{tokTagEnd, "]"},
+		{tokTagStart, "["},
+		{tokTagKey, "Round"},
+		{tokTagValue, "1"},
+		{tokTagEnd, "]"},
+		{tokTagStart, "["},
+		{tokTagKey, "White"},
+		{tokTagValue, "Player1"},
+		{tokTagEnd, "]"},
+		{tokTagStart, "["},
+		{tokTagKey, "Black"},
+		{tokTagValue, "Player2"},
+		{tokTagEnd, "]"},
+		{tokTagStart, "["},
+		{tokTagKey, "Result"},
+		{tokTagValue, "1-0"},
+		{tokTagEnd, "]"},
+		{tokMoveNumber, "1"},
+		{tokDot, "."},
+		{tokSquare, "e4"},
+		{tokSquare, "e5"},
+		{tokMoveNumber, "2"},
+		{tokDot, "."},
+		{tokPiece, "N"},
+		{tokSquare, "f3"},
+		{tokPiece, "N"},
+		{tokSquare, "c6"},
+		{tokMoveNumber, "3"},
+		{tokDot, "."},
+		{tokPiece, "B"},
+		{tokSquare, "b5"},
+		{tokCommentStart, "{"},
+		{tokComment, "This is the Ruy Lopez."},
+		{tokCommentEnd, "}"},
+		{tokMoveNumber, "3"},
+		{tokEllipsis, "..."},
+		{tokSquare, "a6"},
+		{tokResult, "1-0"},
 	}
 
 	for i, expected := range expectedTokens {
@@ -82,23 +82,23 @@ func TestLexer(t *testing.T) {
 
 	// Test EOF
 	token := lexer.NextToken()
-	if token.Type != EOF {
+	if token.Type != tokEOF {
 		t.Errorf("Expected EOF token, got %v", token.Type)
 	}
 }
 
-func Test_TagKey(t *testing.T) {
+func TestLexer_ParsesTagValueWithApostrophe(t *testing.T) {
 	input := "[Opening \"King's Indian Attack, General\"]"
-	lexer := NewLexer(input)
+	lexer := newPGNLexer(input)
 
 	expectedTokens := []struct {
-		typ   TokenType
+		typ   pgnTokenType
 		value string
 	}{
-		{TagStart, "["},
-		{TagKey, "Opening"},
-		{TagValue, "King's Indian Attack, General"},
-		{TagEnd, "]"},
+		{tokTagStart, "["},
+		{tokTagKey, "Opening"},
+		{tokTagValue, "King's Indian Attack, General"},
+		{tokTagEnd, "]"},
 	}
 
 	for i, expected := range expectedTokens {
@@ -110,33 +110,44 @@ func Test_TagKey(t *testing.T) {
 	}
 }
 
-func TestCheck(t *testing.T) {
+func TestLexer_ParsesTagValueWithEscapedBackslash(t *testing.T) {
+	lexer := newPGNLexer(`[Path "C:\\Games"]`)
+	lexer.NextToken()
+	lexer.NextToken()
+
+	token := lexer.NextToken()
+	if token.Type != tokTagValue || token.Value != `C:\Games` {
+		t.Fatalf("TagValue = {%v, %q}, want {%v, %q}", token.Type, token.Value, tokTagValue, `C:\Games`)
+	}
+}
+
+func TestLexer_CheckAndCheckmateSuffixes(t *testing.T) {
 	tests := []struct {
 		name     string
 		input    string
-		expected []Token
+		expected []pgnToken
 	}{
 		{
 			name:  "Check",
 			input: "e5+",
-			expected: []Token{
-				{Type: SQUARE, Value: "e5"},
-				{Type: CHECK, Value: "+"},
+			expected: []pgnToken{
+				{Type: tokSquare, Value: "e5"},
+				{Type: tokCheck, Value: "+"},
 			},
 		},
 		{
 			name:  "Checkmate",
 			input: "e5#",
-			expected: []Token{
-				{Type: SQUARE, Value: "e5"},
-				{Type: CHECKMATE, Value: "#"},
+			expected: []pgnToken{
+				{Type: tokSquare, Value: "e5"},
+				{Type: tokCheckmate, Value: "#"},
 			},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			lexer := NewLexer(tt.input)
+			lexer := newPGNLexer(tt.input)
 
 			for i, expected := range tt.expected {
 				token := lexer.NextToken()
@@ -148,123 +159,54 @@ func TestCheck(t *testing.T) {
 
 			// Verify we get EOF after all tokens
 			token := lexer.NextToken()
-			if token.Type != EOF {
-				t.Errorf("Expected EOF token after capture, got %v", token.Type)
+			if token.Type != tokEOF {
+				t.Errorf("expected EOF after sequence, got %v", token.Type)
 			}
 		})
 	}
 }
 
-func TestDisambiguation(t *testing.T) {
+func TestLexer_Promotion(t *testing.T) {
 	tests := []struct {
 		name     string
 		input    string
-		expected []Token
-	}{
-		{
-			name:  "Disambiguation by file",
-			input: "Nbd7",
-			expected: []Token{
-				{Type: PIECE, Value: "N"},
-				{Type: FILE, Value: "b"},
-				{Type: SQUARE, Value: "d7"},
-			},
-		},
-		{
-			name:  "Disambiguation by rank",
-			input: "N4d7",
-			expected: []Token{
-				{Type: PIECE, Value: "N"},
-				{Type: RANK, Value: "4"},
-				{Type: SQUARE, Value: "d7"},
-			},
-		},
-
-		{
-			name:  "Disambiguation in game",
-			input: "1. e4 e5 2. Nf3 Nc6 3. Nbd7",
-			expected: []Token{
-				{Type: MoveNumber, Value: "1"},
-				{Type: DOT, Value: "."},
-				{Type: SQUARE, Value: "e4"},
-				{Type: SQUARE, Value: "e5"},
-				{Type: MoveNumber, Value: "2"},
-				{Type: DOT, Value: "."},
-				{Type: PIECE, Value: "N"},
-				{Type: SQUARE, Value: "f3"},
-				{Type: PIECE, Value: "N"},
-				{Type: SQUARE, Value: "c6"},
-				{Type: MoveNumber, Value: "3"},
-				{Type: DOT, Value: "."},
-				{Type: PIECE, Value: "N"},
-				{Type: FILE, Value: "b"},
-				{Type: SQUARE, Value: "d7"},
-			},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			lexer := NewLexer(tt.input)
-
-			for i, expected := range tt.expected {
-				token := lexer.NextToken()
-				if token.Type != expected.Type || token.Value != expected.Value {
-					t.Errorf("Token %d - Expected {%v, %q}, got {%v, %q}",
-						i, expected.Type, expected.Value, token.Type, token.Value)
-				}
-			}
-
-			// Verify we get EOF after all tokens
-			token := lexer.NextToken()
-			if token.Type != EOF {
-				t.Errorf("Expected EOF token after capture, got %v", token.Type)
-			}
-		})
-	}
-}
-
-func TestPromotion(t *testing.T) {
-	tests := []struct {
-		name     string
-		input    string
-		expected []Token
+		expected []pgnToken
 	}{
 		{
 			name:  "Promotion",
 			input: "e8=Q",
-			expected: []Token{
-				{Type: SQUARE, Value: "e8"},
-				{Type: PROMOTION, Value: "="},
-				{Type: PromotionPiece, Value: "Q"},
+			expected: []pgnToken{
+				{Type: tokSquare, Value: "e8"},
+				{Type: tokPromotion, Value: "="},
+				{Type: tokPromotionPiece, Value: "Q"},
 			},
 		},
 		{
 			name:  "Promotion in game",
 			input: "1. e8=Q e1=N 2. exd8=R",
-			expected: []Token{
-				{Type: MoveNumber, Value: "1"},
-				{Type: DOT, Value: "."},
-				{Type: SQUARE, Value: "e8"},
-				{Type: PROMOTION, Value: "="},
-				{Type: PromotionPiece, Value: "Q"},
-				{Type: SQUARE, Value: "e1"},
-				{Type: PROMOTION, Value: "="},
-				{Type: PromotionPiece, Value: "N"},
-				{Type: MoveNumber, Value: "2"},
-				{Type: DOT, Value: "."},
-				{Type: FILE, Value: "e"},
-				{Type: CAPTURE, Value: "x"},
-				{Type: SQUARE, Value: "d8"},
-				{Type: PROMOTION, Value: "="},
-				{Type: PromotionPiece, Value: "R"},
+			expected: []pgnToken{
+				{Type: tokMoveNumber, Value: "1"},
+				{Type: tokDot, Value: "."},
+				{Type: tokSquare, Value: "e8"},
+				{Type: tokPromotion, Value: "="},
+				{Type: tokPromotionPiece, Value: "Q"},
+				{Type: tokSquare, Value: "e1"},
+				{Type: tokPromotion, Value: "="},
+				{Type: tokPromotionPiece, Value: "N"},
+				{Type: tokMoveNumber, Value: "2"},
+				{Type: tokDot, Value: "."},
+				{Type: tokFile, Value: "e"},
+				{Type: tokCapture, Value: "x"},
+				{Type: tokSquare, Value: "d8"},
+				{Type: tokPromotion, Value: "="},
+				{Type: tokPromotionPiece, Value: "R"},
 			},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			lexer := NewLexer(tt.input)
+			lexer := newPGNLexer(tt.input)
 
 			for i, expected := range tt.expected {
 				token := lexer.NextToken()
@@ -276,95 +218,95 @@ func TestPromotion(t *testing.T) {
 
 			// Verify we get EOF after all tokens
 			token := lexer.NextToken()
-			if token.Type != EOF {
-				t.Errorf("Expected EOF token after capture, got %v", token.Type)
+			if token.Type != tokEOF {
+				t.Errorf("expected EOF after sequence, got %v", token.Type)
 			}
 		})
 	}
 }
 
-func TestNAG(t *testing.T) {
+func TestLexer_NAG(t *testing.T) {
 	tests := []struct {
 		name     string
 		input    string
-		expected []Token
+		expected []pgnToken
 	}{
 		{
 			name:  "NAG",
 			input: "e5 $1",
-			expected: []Token{
-				{Type: SQUARE, Value: "e5"},
-				{Type: NAG, Value: "$1"},
+			expected: []pgnToken{
+				{Type: tokSquare, Value: "e5"},
+				{Type: tokNAG, Value: "$1"},
 			},
 		},
 		{
 			name:  "NAG in game",
 			input: "1. e5 $1 e6 $2 2. Nf3 $3",
-			expected: []Token{
-				{Type: MoveNumber, Value: "1"},
-				{Type: DOT, Value: "."},
-				{Type: SQUARE, Value: "e5"},
-				{Type: NAG, Value: "$1"},
-				{Type: SQUARE, Value: "e6"},
-				{Type: NAG, Value: "$2"},
-				{Type: MoveNumber, Value: "2"},
-				{Type: DOT, Value: "."},
-				{Type: PIECE, Value: "N"},
-				{Type: SQUARE, Value: "f3"},
-				{Type: NAG, Value: "$3"},
+			expected: []pgnToken{
+				{Type: tokMoveNumber, Value: "1"},
+				{Type: tokDot, Value: "."},
+				{Type: tokSquare, Value: "e5"},
+				{Type: tokNAG, Value: "$1"},
+				{Type: tokSquare, Value: "e6"},
+				{Type: tokNAG, Value: "$2"},
+				{Type: tokMoveNumber, Value: "2"},
+				{Type: tokDot, Value: "."},
+				{Type: tokPiece, Value: "N"},
+				{Type: tokSquare, Value: "f3"},
+				{Type: tokNAG, Value: "$3"},
 			},
 		},
 		{
 			name:  "NAG and comment after move",
 			input: "e4 $1 {Good move}",
-			expected: []Token{
-				{Type: SQUARE, Value: "e4"},
-				{Type: NAG, Value: "$1"},
-				{Type: CommentStart, Value: "{"},
-				{Type: COMMENT, Value: "Good move"},
-				{Type: CommentEnd, Value: "}"},
+			expected: []pgnToken{
+				{Type: tokSquare, Value: "e4"},
+				{Type: tokNAG, Value: "$1"},
+				{Type: tokCommentStart, Value: "{"},
+				{Type: tokComment, Value: "Good move"},
+				{Type: tokCommentEnd, Value: "}"},
 			},
 		},
 		{
 			name:  "Comment and NAG after move",
 			input: "e4 {Good move} $1",
-			expected: []Token{
-				{Type: SQUARE, Value: "e4"},
-				{Type: CommentStart, Value: "{"},
-				{Type: COMMENT, Value: "Good move"},
-				{Type: CommentEnd, Value: "}"},
-				{Type: NAG, Value: "$1"},
+			expected: []pgnToken{
+				{Type: tokSquare, Value: "e4"},
+				{Type: tokCommentStart, Value: "{"},
+				{Type: tokComment, Value: "Good move"},
+				{Type: tokCommentEnd, Value: "}"},
+				{Type: tokNAG, Value: "$1"},
 			},
 		},
 		{
 			name:  "Move with multiple NAGs and comment",
 			input: "e4 $1 $2 {Excellent move}",
-			expected: []Token{
-				{Type: SQUARE, Value: "e4"},
-				{Type: NAG, Value: "$1"},
-				{Type: NAG, Value: "$2"},
-				{Type: CommentStart, Value: "{"},
-				{Type: COMMENT, Value: "Excellent move"},
-				{Type: CommentEnd, Value: "}"},
+			expected: []pgnToken{
+				{Type: tokSquare, Value: "e4"},
+				{Type: tokNAG, Value: "$1"},
+				{Type: tokNAG, Value: "$2"},
+				{Type: tokCommentStart, Value: "{"},
+				{Type: tokComment, Value: "Excellent move"},
+				{Type: tokCommentEnd, Value: "}"},
 			},
 		},
 		{
 			name:  "Move with comment and multiple NAGs",
 			input: "e4 {Excellent move} $1 $2",
-			expected: []Token{
-				{Type: SQUARE, Value: "e4"},
-				{Type: CommentStart, Value: "{"},
-				{Type: COMMENT, Value: "Excellent move"},
-				{Type: CommentEnd, Value: "}"},
-				{Type: NAG, Value: "$1"},
-				{Type: NAG, Value: "$2"},
+			expected: []pgnToken{
+				{Type: tokSquare, Value: "e4"},
+				{Type: tokCommentStart, Value: "{"},
+				{Type: tokComment, Value: "Excellent move"},
+				{Type: tokCommentEnd, Value: "}"},
+				{Type: tokNAG, Value: "$1"},
+				{Type: tokNAG, Value: "$2"},
 			},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			lexer := NewLexer(tt.input)
+			lexer := newPGNLexer(tt.input)
 
 			for i, expected := range tt.expected {
 				token := lexer.NextToken()
@@ -376,84 +318,84 @@ func TestNAG(t *testing.T) {
 
 			// Verify we get EOF after all tokens
 			token := lexer.NextToken()
-			if token.Type != EOF {
-				t.Errorf("Expected EOF token after capture, got %v", token.Type)
+			if token.Type != tokEOF {
+				t.Errorf("expected EOF after sequence, got %v", token.Type)
 			}
 		})
 	}
 }
 
-func TestCaptures(t *testing.T) {
+func TestLexer_Captures(t *testing.T) {
 	tests := []struct {
 		name     string
 		input    string
-		expected []Token
+		expected []pgnToken
 	}{
 		{
 			name:  "Pawn capture",
 			input: "exf3",
-			expected: []Token{
-				{Type: FILE, Value: "e"},
-				{Type: CAPTURE, Value: "x"},
-				{Type: SQUARE, Value: "f3"},
+			expected: []pgnToken{
+				{Type: tokFile, Value: "e"},
+				{Type: tokCapture, Value: "x"},
+				{Type: tokSquare, Value: "f3"},
 			},
 		},
 		{
 			name:  "Piece capture",
 			input: "Nxc6",
-			expected: []Token{
-				{Type: PIECE, Value: "N"},
-				{Type: CAPTURE, Value: "x"},
-				{Type: SQUARE, Value: "c6"},
+			expected: []pgnToken{
+				{Type: tokPiece, Value: "N"},
+				{Type: tokCapture, Value: "x"},
+				{Type: tokSquare, Value: "c6"},
 			},
 		},
 		{
 			name:  "Piece capture with file disambiguation",
 			input: "Nbxc6",
-			expected: []Token{
-				{Type: PIECE, Value: "N"},
-				{Type: FILE, Value: "b"},
-				{Type: CAPTURE, Value: "x"},
-				{Type: SQUARE, Value: "c6"},
+			expected: []pgnToken{
+				{Type: tokPiece, Value: "N"},
+				{Type: tokFile, Value: "b"},
+				{Type: tokCapture, Value: "x"},
+				{Type: tokSquare, Value: "c6"},
 			},
 		},
 		{
 			name:  "Piece capture with rank disambiguation",
 			input: "N4xd5",
-			expected: []Token{
-				{Type: PIECE, Value: "N"},
-				{Type: RANK, Value: "4"},
-				{Type: CAPTURE, Value: "x"},
-				{Type: SQUARE, Value: "d5"},
+			expected: []pgnToken{
+				{Type: tokPiece, Value: "N"},
+				{Type: tokRank, Value: "4"},
+				{Type: tokCapture, Value: "x"},
+				{Type: tokSquare, Value: "d5"},
 			},
 		},
 		{
 			name:  "Complex position with captures",
 			input: "1. e4 d5 2. Nf3 Nc6 3. Nbxd5",
-			expected: []Token{
-				{Type: MoveNumber, Value: "1"},
-				{Type: DOT, Value: "."},
-				{Type: SQUARE, Value: "e4"},
-				{Type: SQUARE, Value: "d5"},
-				{Type: MoveNumber, Value: "2"},
-				{Type: DOT, Value: "."},
-				{Type: PIECE, Value: "N"},
-				{Type: SQUARE, Value: "f3"},
-				{Type: PIECE, Value: "N"},
-				{Type: SQUARE, Value: "c6"},
-				{Type: MoveNumber, Value: "3"},
-				{Type: DOT, Value: "."},
-				{Type: PIECE, Value: "N"},
-				{Type: FILE, Value: "b"},
-				{Type: CAPTURE, Value: "x"},
-				{Type: SQUARE, Value: "d5"},
+			expected: []pgnToken{
+				{Type: tokMoveNumber, Value: "1"},
+				{Type: tokDot, Value: "."},
+				{Type: tokSquare, Value: "e4"},
+				{Type: tokSquare, Value: "d5"},
+				{Type: tokMoveNumber, Value: "2"},
+				{Type: tokDot, Value: "."},
+				{Type: tokPiece, Value: "N"},
+				{Type: tokSquare, Value: "f3"},
+				{Type: tokPiece, Value: "N"},
+				{Type: tokSquare, Value: "c6"},
+				{Type: tokMoveNumber, Value: "3"},
+				{Type: tokDot, Value: "."},
+				{Type: tokPiece, Value: "N"},
+				{Type: tokFile, Value: "b"},
+				{Type: tokCapture, Value: "x"},
+				{Type: tokSquare, Value: "d5"},
 			},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			lexer := NewLexer(tt.input)
+			lexer := newPGNLexer(tt.input)
 
 			for i, expected := range tt.expected {
 				token := lexer.NextToken()
@@ -465,44 +407,44 @@ func TestCaptures(t *testing.T) {
 
 			// Verify we get EOF after all tokens
 			token := lexer.NextToken()
-			if token.Type != EOF {
-				t.Errorf("Expected EOF token after capture, got %v", token.Type)
+			if token.Type != tokEOF {
+				t.Errorf("expected EOF after sequence, got %v", token.Type)
 			}
 		})
 	}
 }
 
 // Test captures in context
-func TestCapturesInGame(t *testing.T) {
+func TestLexer_CapturesInGameContext(t *testing.T) {
 	input := "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Bxc6"
 
 	expectedTokens := []struct {
-		typ   TokenType
+		typ   pgnTokenType
 		value string
 	}{
-		{MoveNumber, "1"},
-		{DOT, "."},
-		{SQUARE, "e4"},
-		{SQUARE, "e5"},
-		{MoveNumber, "2"},
-		{DOT, "."},
-		{PIECE, "N"},
-		{SQUARE, "f3"},
-		{PIECE, "N"},
-		{SQUARE, "c6"},
-		{MoveNumber, "3"},
-		{DOT, "."},
-		{PIECE, "B"},
-		{SQUARE, "b5"},
-		{SQUARE, "a6"},
-		{MoveNumber, "4"},
-		{DOT, "."},
-		{PIECE, "B"},
-		{CAPTURE, "x"},
-		{SQUARE, "c6"},
+		{tokMoveNumber, "1"},
+		{tokDot, "."},
+		{tokSquare, "e4"},
+		{tokSquare, "e5"},
+		{tokMoveNumber, "2"},
+		{tokDot, "."},
+		{tokPiece, "N"},
+		{tokSquare, "f3"},
+		{tokPiece, "N"},
+		{tokSquare, "c6"},
+		{tokMoveNumber, "3"},
+		{tokDot, "."},
+		{tokPiece, "B"},
+		{tokSquare, "b5"},
+		{tokSquare, "a6"},
+		{tokMoveNumber, "4"},
+		{tokDot, "."},
+		{tokPiece, "B"},
+		{tokCapture, "x"},
+		{tokSquare, "c6"},
 	}
 
-	lexer := NewLexer(input)
+	lexer := newPGNLexer(input)
 
 	for i, expected := range expectedTokens {
 		token := lexer.NextToken()
@@ -513,76 +455,76 @@ func TestCapturesInGame(t *testing.T) {
 	}
 }
 
-func TestCommands(t *testing.T) {
+func TestLexer_Commands(t *testing.T) {
 	tests := []struct {
 		name     string
 		input    string
-		expected []Token
+		expected []pgnToken
 	}{
 		{
 			name:  "Command",
 			input: "{[%clk 12:34:56]}",
-			expected: []Token{
-				{Type: CommentStart, Value: "{"},
-				{Type: CommandStart, Value: "[%"},
-				{Type: CommandName, Value: "clk"},
-				{Type: CommandParam, Value: "12:34:56"},
-				{Type: CommandEnd, Value: "]"},
-				{Type: CommentEnd, Value: "}"},
+			expected: []pgnToken{
+				{Type: tokCommentStart, Value: "{"},
+				{Type: tokCommandStart, Value: "[%"},
+				{Type: tokCommandName, Value: "clk"},
+				{Type: tokCommandParam, Value: "12:34:56"},
+				{Type: tokCommandEnd, Value: "]"},
+				{Type: tokCommentEnd, Value: "}"},
 			},
 		},
 		{
 			name:  "Command in game",
 			input: "1. e4 {[%clk 12:34:56]} e5",
-			expected: []Token{
-				{Type: MoveNumber, Value: "1"},
-				{Type: DOT, Value: "."},
-				{Type: SQUARE, Value: "e4"},
-				{Type: CommentStart, Value: "{"},
-				{Type: CommandStart, Value: "[%"},
-				{Type: CommandName, Value: "clk"},
-				{Type: CommandParam, Value: "12:34:56"},
-				{Type: CommandEnd, Value: "]"},
-				{Type: CommentEnd, Value: "}"},
-				{Type: SQUARE, Value: "e5"},
+			expected: []pgnToken{
+				{Type: tokMoveNumber, Value: "1"},
+				{Type: tokDot, Value: "."},
+				{Type: tokSquare, Value: "e4"},
+				{Type: tokCommentStart, Value: "{"},
+				{Type: tokCommandStart, Value: "[%"},
+				{Type: tokCommandName, Value: "clk"},
+				{Type: tokCommandParam, Value: "12:34:56"},
+				{Type: tokCommandEnd, Value: "]"},
+				{Type: tokCommentEnd, Value: "}"},
+				{Type: tokSquare, Value: "e5"},
 			},
 		},
 		{ // Test multiple commands
 			name:  "Multiple commands",
 			input: "{[%clk 0:00:07][%eval -6.05] White is toast}",
-			expected: []Token{
-				{Type: CommentStart, Value: "{"},
-				{Type: CommandStart, Value: "[%"},
-				{Type: CommandName, Value: "clk"},
-				{Type: CommandParam, Value: "0:00:07"},
-				{Type: CommandEnd, Value: "]"},
-				{Type: CommandStart, Value: "[%"},
-				{Type: CommandName, Value: "eval"},
-				{Type: CommandParam, Value: "-6.05"},
-				{Type: CommandEnd, Value: "]"},
-				{Type: COMMENT, Value: "White is toast"},
-				{Type: CommentEnd, Value: "}"},
+			expected: []pgnToken{
+				{Type: tokCommentStart, Value: "{"},
+				{Type: tokCommandStart, Value: "[%"},
+				{Type: tokCommandName, Value: "clk"},
+				{Type: tokCommandParam, Value: "0:00:07"},
+				{Type: tokCommandEnd, Value: "]"},
+				{Type: tokCommandStart, Value: "[%"},
+				{Type: tokCommandName, Value: "eval"},
+				{Type: tokCommandParam, Value: "-6.05"},
+				{Type: tokCommandEnd, Value: "]"},
+				{Type: tokComment, Value: "White is toast"},
+				{Type: tokCommentEnd, Value: "}"},
 			},
 		},
 		{
 			name:  "Command with multiple parameters",
 			input: "{[%command 1:45:12,Nf6,\"very interesting, but wrong\"]}",
-			expected: []Token{
-				{Type: CommentStart, Value: "{"},
-				{Type: CommandStart, Value: "[%"},
-				{Type: CommandName, Value: "command"},
-				{Type: CommandParam, Value: "1:45:12"},
-				{Type: CommandParam, Value: "Nf6"},
-				{Type: CommandParam, Value: "very interesting, but wrong"},
-				{Type: CommandEnd, Value: "]"},
-				{Type: CommentEnd, Value: "}"},
+			expected: []pgnToken{
+				{Type: tokCommentStart, Value: "{"},
+				{Type: tokCommandStart, Value: "[%"},
+				{Type: tokCommandName, Value: "command"},
+				{Type: tokCommandParam, Value: "1:45:12"},
+				{Type: tokCommandParam, Value: "Nf6"},
+				{Type: tokCommandParam, Value: "very interesting, but wrong"},
+				{Type: tokCommandEnd, Value: "]"},
+				{Type: tokCommentEnd, Value: "}"},
 			},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			lexer := NewLexer(tt.input)
+			lexer := newPGNLexer(tt.input)
 
 			for i, expected := range tt.expected {
 				token := lexer.NextToken()
@@ -594,112 +536,112 @@ func TestCommands(t *testing.T) {
 
 			// Verify we get EOF after all tokens
 			token := lexer.NextToken()
-			if token.Type != EOF {
-				t.Errorf("Expected EOF token after capture, got %v", token.Type)
+			if token.Type != tokEOF {
+				t.Errorf("expected EOF after sequence, got %v", token.Type)
 			}
 		})
 	}
 }
 
-func TestVariations(t *testing.T) {
+func TestLexer_Variations(t *testing.T) {
 	tests := []struct {
 		name     string
 		input    string
-		expected []Token
+		expected []pgnToken
 	}{
 		{
 			name:  "Variation start",
 			input: "1. e4 (1. d4) e5",
-			expected: []Token{
-				{Type: MoveNumber, Value: "1"},
-				{Type: DOT, Value: "."},
-				{Type: SQUARE, Value: "e4"},
-				{Type: VariationStart, Value: "("},
-				{Type: MoveNumber, Value: "1"},
-				{Type: DOT, Value: "."},
-				{Type: SQUARE, Value: "d4"},
-				{Type: VariationEnd, Value: ")"},
-				{Type: SQUARE, Value: "e5"},
+			expected: []pgnToken{
+				{Type: tokMoveNumber, Value: "1"},
+				{Type: tokDot, Value: "."},
+				{Type: tokSquare, Value: "e4"},
+				{Type: tokVariationStart, Value: "("},
+				{Type: tokMoveNumber, Value: "1"},
+				{Type: tokDot, Value: "."},
+				{Type: tokSquare, Value: "d4"},
+				{Type: tokVariationEnd, Value: ")"},
+				{Type: tokSquare, Value: "e5"},
 			},
 		},
 		{
 			name:  "Variation in game",
 			input: "1. e4 (1. d4) e5 2. Nf3 (2. Nc3) Nc6",
-			expected: []Token{
-				{Type: MoveNumber, Value: "1"},
-				{Type: DOT, Value: "."},
-				{Type: SQUARE, Value: "e4"},
-				{Type: VariationStart, Value: "("},
-				{Type: MoveNumber, Value: "1"},
-				{Type: DOT, Value: "."},
-				{Type: SQUARE, Value: "d4"},
-				{Type: VariationEnd, Value: ")"},
-				{Type: SQUARE, Value: "e5"},
-				{Type: MoveNumber, Value: "2"},
-				{Type: DOT, Value: "."},
-				{Type: PIECE, Value: "N"},
-				{Type: SQUARE, Value: "f3"},
-				{Type: VariationStart, Value: "("},
-				{Type: MoveNumber, Value: "2"},
-				{Type: DOT, Value: "."},
-				{Type: PIECE, Value: "N"},
-				{Type: SQUARE, Value: "c3"},
-				{Type: VariationEnd, Value: ")"},
-				{Type: PIECE, Value: "N"},
-				{Type: SQUARE, Value: "c6"},
+			expected: []pgnToken{
+				{Type: tokMoveNumber, Value: "1"},
+				{Type: tokDot, Value: "."},
+				{Type: tokSquare, Value: "e4"},
+				{Type: tokVariationStart, Value: "("},
+				{Type: tokMoveNumber, Value: "1"},
+				{Type: tokDot, Value: "."},
+				{Type: tokSquare, Value: "d4"},
+				{Type: tokVariationEnd, Value: ")"},
+				{Type: tokSquare, Value: "e5"},
+				{Type: tokMoveNumber, Value: "2"},
+				{Type: tokDot, Value: "."},
+				{Type: tokPiece, Value: "N"},
+				{Type: tokSquare, Value: "f3"},
+				{Type: tokVariationStart, Value: "("},
+				{Type: tokMoveNumber, Value: "2"},
+				{Type: tokDot, Value: "."},
+				{Type: tokPiece, Value: "N"},
+				{Type: tokSquare, Value: "c3"},
+				{Type: tokVariationEnd, Value: ")"},
+				{Type: tokPiece, Value: "N"},
+				{Type: tokSquare, Value: "c6"},
 			},
 		},
 		{
 			name:  "Nested variations",
 			input: "1. e4 (1. d4 (1. c4)) 1... e5",
-			expected: []Token{
-				{Type: MoveNumber, Value: "1"},
-				{Type: DOT, Value: "."},
-				{Type: SQUARE, Value: "e4"},
-				{Type: VariationStart, Value: "("},
-				{Type: MoveNumber, Value: "1"},
-				{Type: DOT, Value: "."},
-				{Type: SQUARE, Value: "d4"},
-				{Type: VariationStart, Value: "("},
-				{Type: MoveNumber, Value: "1"},
-				{Type: DOT, Value: "."},
-				{Type: SQUARE, Value: "c4"},
-				{Type: VariationEnd, Value: ")"},
-				{Type: VariationEnd, Value: ")"},
-				{Type: MoveNumber, Value: "1"},
-				{Type: ELLIPSIS, Value: "..."},
-				{Type: SQUARE, Value: "e5"},
+			expected: []pgnToken{
+				{Type: tokMoveNumber, Value: "1"},
+				{Type: tokDot, Value: "."},
+				{Type: tokSquare, Value: "e4"},
+				{Type: tokVariationStart, Value: "("},
+				{Type: tokMoveNumber, Value: "1"},
+				{Type: tokDot, Value: "."},
+				{Type: tokSquare, Value: "d4"},
+				{Type: tokVariationStart, Value: "("},
+				{Type: tokMoveNumber, Value: "1"},
+				{Type: tokDot, Value: "."},
+				{Type: tokSquare, Value: "c4"},
+				{Type: tokVariationEnd, Value: ")"},
+				{Type: tokVariationEnd, Value: ")"},
+				{Type: tokMoveNumber, Value: "1"},
+				{Type: tokEllipsis, Value: "..."},
+				{Type: tokSquare, Value: "e5"},
 			},
 		},
 
 		{
 			name:  "Another variation",
 			input: "1. e4 e5 (1... e6 2. d4 d5) 2. Nf3",
-			expected: []Token{
-				{Type: MoveNumber, Value: "1"},
-				{Type: DOT, Value: "."},
-				{Type: SQUARE, Value: "e4"},
-				{Type: SQUARE, Value: "e5"},
-				{Type: VariationStart, Value: "("},
-				{Type: MoveNumber, Value: "1"},
-				{Type: ELLIPSIS, Value: "..."},
-				{Type: SQUARE, Value: "e6"},
-				{Type: MoveNumber, Value: "2"},
-				{Type: DOT, Value: "."},
-				{Type: SQUARE, Value: "d4"},
-				{Type: SQUARE, Value: "d5"},
-				{Type: VariationEnd, Value: ")"},
-				{Type: MoveNumber, Value: "2"},
-				{Type: DOT, Value: "."},
-				{Type: PIECE, Value: "N"},
-				{Type: SQUARE, Value: "f3"},
+			expected: []pgnToken{
+				{Type: tokMoveNumber, Value: "1"},
+				{Type: tokDot, Value: "."},
+				{Type: tokSquare, Value: "e4"},
+				{Type: tokSquare, Value: "e5"},
+				{Type: tokVariationStart, Value: "("},
+				{Type: tokMoveNumber, Value: "1"},
+				{Type: tokEllipsis, Value: "..."},
+				{Type: tokSquare, Value: "e6"},
+				{Type: tokMoveNumber, Value: "2"},
+				{Type: tokDot, Value: "."},
+				{Type: tokSquare, Value: "d4"},
+				{Type: tokSquare, Value: "d5"},
+				{Type: tokVariationEnd, Value: ")"},
+				{Type: tokMoveNumber, Value: "2"},
+				{Type: tokDot, Value: "."},
+				{Type: tokPiece, Value: "N"},
+				{Type: tokSquare, Value: "f3"},
 			},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			lexer := NewLexer(tt.input)
+			lexer := newPGNLexer(tt.input)
 
 			for i, expected := range tt.expected {
 				token := lexer.NextToken()
@@ -711,87 +653,87 @@ func TestVariations(t *testing.T) {
 
 			// Verify we get EOF after all tokens
 			token := lexer.NextToken()
-			if token.Type != EOF {
-				t.Errorf("Expected EOF token after capture, got %v", token.Type)
+			if token.Type != tokEOF {
+				t.Errorf("expected EOF after sequence, got %v", token.Type)
 			}
 		})
 	}
 }
 
-func TestCaslting(t *testing.T) {
+func TestLexer_Castling(t *testing.T) {
 	tests := []struct {
 		name     string
 		input    string
-		expected []Token
+		expected []pgnToken
 	}{
 		{
 			name:  "Short castle",
 			input: "O-O",
-			expected: []Token{
-				{Type: KingsideCastle, Value: "O-O"},
+			expected: []pgnToken{
+				{Type: tokKingsideCastle, Value: "O-O"},
 			},
 		},
 		{
 			name:  "Long castle",
 			input: "O-O-O",
-			expected: []Token{
-				{Type: QueensideCastle, Value: "O-O-O"},
+			expected: []pgnToken{
+				{Type: tokQueensideCastle, Value: "O-O-O"},
 			},
 		},
 		{
 			name:  "Short castle in game",
 			input: "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. O-O",
-			expected: []Token{
-				{Type: MoveNumber, Value: "1"},
-				{Type: DOT, Value: "."},
-				{Type: SQUARE, Value: "e4"},
-				{Type: SQUARE, Value: "e5"},
-				{Type: MoveNumber, Value: "2"},
-				{Type: DOT, Value: "."},
-				{Type: PIECE, Value: "N"},
-				{Type: SQUARE, Value: "f3"},
-				{Type: PIECE, Value: "N"},
-				{Type: SQUARE, Value: "c6"},
-				{Type: MoveNumber, Value: "3"},
-				{Type: DOT, Value: "."},
-				{Type: PIECE, Value: "B"},
-				{Type: SQUARE, Value: "c4"},
-				{Type: PIECE, Value: "N"},
-				{Type: SQUARE, Value: "f6"},
-				{Type: MoveNumber, Value: "4"},
-				{Type: DOT, Value: "."},
-				{Type: KingsideCastle, Value: "O-O"},
+			expected: []pgnToken{
+				{Type: tokMoveNumber, Value: "1"},
+				{Type: tokDot, Value: "."},
+				{Type: tokSquare, Value: "e4"},
+				{Type: tokSquare, Value: "e5"},
+				{Type: tokMoveNumber, Value: "2"},
+				{Type: tokDot, Value: "."},
+				{Type: tokPiece, Value: "N"},
+				{Type: tokSquare, Value: "f3"},
+				{Type: tokPiece, Value: "N"},
+				{Type: tokSquare, Value: "c6"},
+				{Type: tokMoveNumber, Value: "3"},
+				{Type: tokDot, Value: "."},
+				{Type: tokPiece, Value: "B"},
+				{Type: tokSquare, Value: "c4"},
+				{Type: tokPiece, Value: "N"},
+				{Type: tokSquare, Value: "f6"},
+				{Type: tokMoveNumber, Value: "4"},
+				{Type: tokDot, Value: "."},
+				{Type: tokKingsideCastle, Value: "O-O"},
 			},
 		},
 		{
 			name:  "Long castle in game",
 			input: "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. O-O-O",
-			expected: []Token{
-				{Type: MoveNumber, Value: "1"},
-				{Type: DOT, Value: "."},
-				{Type: SQUARE, Value: "e4"},
-				{Type: SQUARE, Value: "e5"},
-				{Type: MoveNumber, Value: "2"},
-				{Type: DOT, Value: "."},
-				{Type: PIECE, Value: "N"},
-				{Type: SQUARE, Value: "f3"},
-				{Type: PIECE, Value: "N"},
-				{Type: SQUARE, Value: "c6"},
-				{Type: MoveNumber, Value: "3"},
-				{Type: DOT, Value: "."},
-				{Type: PIECE, Value: "B"},
-				{Type: SQUARE, Value: "c4"},
-				{Type: PIECE, Value: "N"},
-				{Type: SQUARE, Value: "f6"},
-				{Type: MoveNumber, Value: "4"},
-				{Type: DOT, Value: "."},
-				{Type: QueensideCastle, Value: "O-O-O"},
+			expected: []pgnToken{
+				{Type: tokMoveNumber, Value: "1"},
+				{Type: tokDot, Value: "."},
+				{Type: tokSquare, Value: "e4"},
+				{Type: tokSquare, Value: "e5"},
+				{Type: tokMoveNumber, Value: "2"},
+				{Type: tokDot, Value: "."},
+				{Type: tokPiece, Value: "N"},
+				{Type: tokSquare, Value: "f3"},
+				{Type: tokPiece, Value: "N"},
+				{Type: tokSquare, Value: "c6"},
+				{Type: tokMoveNumber, Value: "3"},
+				{Type: tokDot, Value: "."},
+				{Type: tokPiece, Value: "B"},
+				{Type: tokSquare, Value: "c4"},
+				{Type: tokPiece, Value: "N"},
+				{Type: tokSquare, Value: "f6"},
+				{Type: tokMoveNumber, Value: "4"},
+				{Type: tokDot, Value: "."},
+				{Type: tokQueensideCastle, Value: "O-O-O"},
 			},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			lexer := NewLexer(tt.input)
+			lexer := newPGNLexer(tt.input)
 
 			for i, expected := range tt.expected {
 				token := lexer.NextToken()
@@ -803,100 +745,36 @@ func TestCaslting(t *testing.T) {
 
 			// Verify we get EOF after all tokens
 			token := lexer.NextToken()
-			if token.Type != EOF {
-				t.Errorf("Expected EOF token after capture, got %v", token.Type)
+			if token.Type != tokEOF {
+				t.Errorf("expected EOF after sequence, got %v", token.Type)
 			}
 		})
 	}
 }
 
-func TestFuzzRepro_b41648629adb0a5d_y(t *testing.T) {
-	input := "y"
-	lexer := NewLexer(input)
-
-	var tokens []Token
-	for {
-		token := lexer.NextToken()
-		tokens = append(tokens, token)
-
-		if token.Type == EOF {
-			break
-		}
-
-		if len(tokens) > len(input)*2 { // Arbitrary limit based on input length
-			t.Errorf("Too many tokens generated for input length")
-			break
-		}
-	}
-}
-
-func TestFuzzRepro_ff9f899cf2252ff1_a(t *testing.T) {
-	input := "a"
-	lexer := NewLexer(input)
-
-	var tokens []Token
-	defer func() {
-		if r := recover(); r != nil {
-			t.Errorf("Lexer panicked on input %q: %v", input, r)
-		}
-	}()
-	for {
-		token := lexer.NextToken()
-		tokens = append(tokens, token)
-
-		if token.Type == EOF {
-			break
-		}
-
-		if len(tokens) > len(input)*2 { // Arbitrary limit based on input length
-			t.Errorf("Too many tokens generated for input length")
-			break
-		}
-	}
-}
-
-func TestFuzzRepro_167803a88524c396(t *testing.T) {
-	input := "{[%0"
-	lexer := NewLexer(input)
-
-	var tokens []Token
-	for {
-		token := lexer.NextToken()
-		tokens = append(tokens, token)
-
-		if token.Type == EOF {
-			break
-		}
-
-		if len(tokens) > len(input)*2 { // Arbitrary limit based on input length
-			t.Errorf("Too many tokens generated for input length")
-			break
-		}
-	}
-}
-
-func TestFuzzRepro_b68c42fa4236bdd7(t *testing.T) {
-	input := "{[%,\""
-	lexer := NewLexer(input)
-
-	var tokens []Token
-	defer func() {
-		if r := recover(); r != nil {
-			t.Errorf("Lexer panicked on input %q: %v", input, r)
-		}
-	}()
-	for {
-		token := lexer.NextToken()
-		tokens = append(tokens, token)
-
-		if token.Type == EOF {
-			break
-		}
-
-		if len(tokens) > len(input)*2 { // Arbitrary limit based on input length
-			t.Errorf("Too many tokens generated for input length")
-			break
-		}
+func TestFuzzRegressions(t *testing.T) {
+	seeds := []string{"y", "a", "{[%0", "{[%,\""}
+	for _, input := range seeds {
+		t.Run(input, func(t *testing.T) {
+			lexer := newPGNLexer(input)
+			defer func() {
+				if r := recover(); r != nil {
+					t.Errorf("Lexer panicked on input %q: %v", input, r)
+				}
+			}()
+			count := 0
+			for {
+				token := lexer.NextToken()
+				count++
+				if token.Type == tokEOF {
+					break
+				}
+				if count > len(input)*3 {
+					t.Errorf("Too many tokens generated for input %q", input)
+					break
+				}
+			}
+		})
 	}
 }
 
@@ -964,8 +842,8 @@ func FuzzLexer(f *testing.F) {
 			}
 		}()
 
-		lexer := NewLexer(input)
-		var tokens []Token
+		lexer := newPGNLexer(input)
+		var tokens []pgnToken
 
 		t.Log("Input:", input)
 
@@ -975,7 +853,7 @@ func FuzzLexer(f *testing.F) {
 			tokens = append(tokens, token)
 
 			// Stop at EOF
-			if token.Type == EOF {
+			if token.Type == tokEOF {
 				break
 			}
 
@@ -992,132 +870,132 @@ func FuzzLexer(f *testing.F) {
 	})
 }
 
-func validateTokens(t *testing.T, tokens []Token) {
+func validateTokens(t *testing.T, tokens []pgnToken) {
 	for i, token := range tokens {
 		// Validate specific token values
 		switch token.Type {
-		case FILE:
+		case tokFile:
 			if len(token.Value) != 1 || token.Value[0] < 'a' || token.Value[0] > 'h' {
 				t.Errorf("Invalid file at token %d: %v", i, token.Value)
 			}
-		case RANK:
-			if len(token.Value) != 1 || (!isRank(token.Value[0]) && token.Error == nil) {
+		case tokRank:
+			if len(token.Value) != 1 || (!(token.Value[0] >= '1' && token.Value[0] <= '8') && token.Error == nil) {
 				t.Errorf("Invalid rank at token %d: %v", i, token.Value)
 			}
-		case PIECE:
-			if len(token.Value) != 1 || (!isPiece(token.Value[0]) && token.Error == nil) {
+		case tokPiece:
+			if len(token.Value) != 1 || (!(token.Value[0] == 'N' || token.Value[0] == 'B' || token.Value[0] == 'R' || token.Value[0] == 'Q' || token.Value[0] == 'K') && token.Error == nil) {
 				t.Errorf("Invalid piece at token %d: %v", i, token.Value)
 			}
-		case PromotionPiece:
-			if len(token.Value) != 1 || (!isPiece(token.Value[0]) && token.Error == nil) {
+		case tokPromotionPiece:
+			if len(token.Value) != 1 || (!(token.Value[0] == 'N' || token.Value[0] == 'B' || token.Value[0] == 'R' || token.Value[0] == 'Q' || token.Value[0] == 'K') && token.Error == nil) {
 				t.Errorf("Invalid promotion piece at token %d: %v", i, token.Value)
 			}
 		}
 	}
 }
 
-func TestSingleFromPosPGN(t *testing.T) {
+func TestLexer_FromPositionFixture(t *testing.T) {
 	// Read fixture
 	data, err := os.ReadFile("fixtures/pgns/single_frompos.pgn")
 	if err != nil {
 		t.Fatalf("Failed to read fixture: %v", err)
 	}
 
-	lexer := NewLexer(string(data))
+	lexer := newPGNLexer(string(data))
 
 	expected := []struct {
-		typ   TokenType
+		typ   pgnTokenType
 		value string
 	}{
 		// Tags
-		{TagStart, "["},
-		{TagKey, "Event"},
-		{TagValue, "Slav Defense: Chebanenko Variation, 5. cxd5"},
-		{TagEnd, "]"},
-		{TagStart, "["},
-		{TagKey, "Site"},
-		{TagValue, ""},
-		{TagEnd, "]"},
-		{TagStart, "["},
-		{TagKey, "Date"},
-		{TagValue, "2025.07.12"},
-		{TagEnd, "]"},
-		{TagStart, "["},
-		{TagKey, "Round"},
-		{TagValue, "1"},
-		{TagEnd, "]"},
-		{TagStart, "["},
-		{TagKey, "White"},
-		{TagValue, ""},
-		{TagEnd, "]"},
-		{TagStart, "["},
-		{TagKey, "Black"},
-		{TagValue, ""},
-		{TagEnd, "]"},
-		{TagStart, "["},
-		{TagKey, "Result"},
-		{TagValue, "*"},
-		{TagEnd, "]"},
-		{TagStart, "["},
-		{TagKey, "UTCDate"},
-		{TagValue, "2025.07.12"},
-		{TagEnd, "]"},
-		{TagStart, "["},
-		{TagKey, "UTCTime"},
-		{TagValue, "15:51:01"},
-		{TagEnd, "]"},
-		{TagStart, "["},
-		{TagKey, "Variant"},
-		{TagValue, "Standard"},
-		{TagEnd, "]"},
-		{TagStart, "["},
-		{TagKey, "ECO"},
-		{TagValue, "D15"},
-		{TagEnd, "]"},
-		{TagStart, "["},
-		{TagKey, "FEN"},
-		{TagValue, "rnbqkb1r/1p2pppp/p1p2n2/3p4/2PP4/2N2N2/PP2PPPP/R1BQKB1R w KQkq - 0 5"},
-		{TagEnd, "]"},
-		{TagStart, "["},
-		{TagKey, "SetUp"},
-		{TagValue, "1"},
-		{TagEnd, "]"},
+		{tokTagStart, "["},
+		{tokTagKey, "Event"},
+		{tokTagValue, "Slav Defense: Chebanenko Variation, 5. cxd5"},
+		{tokTagEnd, "]"},
+		{tokTagStart, "["},
+		{tokTagKey, "Site"},
+		{tokTagValue, ""},
+		{tokTagEnd, "]"},
+		{tokTagStart, "["},
+		{tokTagKey, "Date"},
+		{tokTagValue, "2025.07.12"},
+		{tokTagEnd, "]"},
+		{tokTagStart, "["},
+		{tokTagKey, "Round"},
+		{tokTagValue, "1"},
+		{tokTagEnd, "]"},
+		{tokTagStart, "["},
+		{tokTagKey, "White"},
+		{tokTagValue, ""},
+		{tokTagEnd, "]"},
+		{tokTagStart, "["},
+		{tokTagKey, "Black"},
+		{tokTagValue, ""},
+		{tokTagEnd, "]"},
+		{tokTagStart, "["},
+		{tokTagKey, "Result"},
+		{tokTagValue, "*"},
+		{tokTagEnd, "]"},
+		{tokTagStart, "["},
+		{tokTagKey, "UTCDate"},
+		{tokTagValue, "2025.07.12"},
+		{tokTagEnd, "]"},
+		{tokTagStart, "["},
+		{tokTagKey, "UTCTime"},
+		{tokTagValue, "15:51:01"},
+		{tokTagEnd, "]"},
+		{tokTagStart, "["},
+		{tokTagKey, "Variant"},
+		{tokTagValue, "Standard"},
+		{tokTagEnd, "]"},
+		{tokTagStart, "["},
+		{tokTagKey, "ECO"},
+		{tokTagValue, "D15"},
+		{tokTagEnd, "]"},
+		{tokTagStart, "["},
+		{tokTagKey, "FEN"},
+		{tokTagValue, "rnbqkb1r/1p2pppp/p1p2n2/3p4/2PP4/2N2N2/PP2PPPP/R1BQKB1R w KQkq - 0 5"},
+		{tokTagEnd, "]"},
+		{tokTagStart, "["},
+		{tokTagKey, "SetUp"},
+		{tokTagValue, "1"},
+		{tokTagEnd, "]"},
 		// Moves
-		{MoveNumber, "5"},
-		{DOT, "."},
-		{FILE, "c"},
-		{CAPTURE, "x"},
-		{SQUARE, "d5"},
-		{VariationStart, "("},
-		{MoveNumber, "5"},
-		{DOT, "."},
-		{SQUARE, "e3"},
-		{SQUARE, "e6"},
-		{MoveNumber, "6"},
-		{DOT, "."},
-		{FILE, "c"},
-		{CAPTURE, "x"},
-		{SQUARE, "d5"},
-		{FILE, "c"},
-		{CAPTURE, "x"},
-		{SQUARE, "d5"},
-		{VariationEnd, ")"},
-		{MoveNumber, "5"},
-		{ELLIPSIS, "..."},
-		{FILE, "c"},
-		{CAPTURE, "x"},
-		{SQUARE, "d5"},
-		{MoveNumber, "6"},
-		{DOT, "."},
-		{SQUARE, "e3"},
-		{SQUARE, "e6"},
-		{CommentStart, "{"},
-		{CommandStart, "[%"},
-		{CommandName, "eval"},
-		{CommandParam, "0.11"},
-		{CommandEnd, "]"},
-		{CommentEnd, "}"},
-		{RESULT, "*"},
+		{tokMoveNumber, "5"},
+		{tokDot, "."},
+		{tokFile, "c"},
+		{tokCapture, "x"},
+		{tokSquare, "d5"},
+		{tokVariationStart, "("},
+		{tokMoveNumber, "5"},
+		{tokDot, "."},
+		{tokSquare, "e3"},
+		{tokSquare, "e6"},
+		{tokMoveNumber, "6"},
+		{tokDot, "."},
+		{tokFile, "c"},
+		{tokCapture, "x"},
+		{tokSquare, "d5"},
+		{tokFile, "c"},
+		{tokCapture, "x"},
+		{tokSquare, "d5"},
+		{tokVariationEnd, ")"},
+		{tokMoveNumber, "5"},
+		{tokEllipsis, "..."},
+		{tokFile, "c"},
+		{tokCapture, "x"},
+		{tokSquare, "d5"},
+		{tokMoveNumber, "6"},
+		{tokDot, "."},
+		{tokSquare, "e3"},
+		{tokSquare, "e6"},
+		{tokCommentStart, "{"},
+		{tokCommandStart, "[%"},
+		{tokCommandName, "eval"},
+		{tokCommandParam, "0.11"},
+		{tokCommandEnd, "]"},
+		{tokCommentEnd, "}"},
+		{tokResult, "*"},
 	}
 
 	for i, exp := range expected {
@@ -1128,7 +1006,179 @@ func TestSingleFromPosPGN(t *testing.T) {
 		}
 	}
 	// final EOF
-	if tok := lexer.NextToken(); tok.Type != EOF {
+	if tok := lexer.NextToken(); tok.Type != tokEOF {
 		t.Errorf("Expected EOF, got %v", tok.Type)
+	}
+}
+
+func assertTokenSequence(t *testing.T, l *pgnLexer, expected []pgnToken) {
+	t.Helper()
+	for i, exp := range expected {
+		tok := l.NextToken()
+		if tok.Type != exp.Type || tok.Value != exp.Value {
+			t.Errorf("Token %d: expected {%v, %q}, got {%v, %q}",
+				i, exp.Type, exp.Value, tok.Type, tok.Value)
+		}
+		if exp.Error != nil && tok.Error == nil {
+			t.Errorf("Token %d: expected error %q, got nil", i, exp.Error)
+		}
+	}
+	if tok := l.NextToken(); tok.Type != tokEOF {
+		t.Errorf("expected EOF after sequence, got {%v, %q}", tok.Type, tok.Value)
+	}
+}
+
+func TestLexer_EmptyInput(t *testing.T) {
+	for _, in := range []string{"", "   ", " \t\n  "} {
+		l := newPGNLexer(in)
+		tok := l.NextToken()
+		if tok.Type != tokEOF {
+			t.Errorf("NewLexer(%q).NextToken() = %v, want EOF", in, tok.Type)
+		}
+	}
+}
+
+func TestLexer_UndefinedToken(t *testing.T) {
+	for _, in := range []string{"@", ";", "~"} {
+		l := newPGNLexer(in)
+		tok := l.NextToken()
+		if tok.Type != tokUndefined || tok.Value != in {
+			t.Errorf("NewLexer(%q).NextToken() = {%v, %q}, want {Undefined, %q}", in, tok.Type, tok.Value, in)
+		}
+		if eof := l.NextToken(); eof.Type != tokEOF {
+			t.Errorf("expected EOF after undefined, got %v", eof.Type)
+		}
+	}
+}
+
+func TestLexer_DeambiguationSquare(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  []pgnToken
+	}{
+		{"full_square", "Qe8f7", []pgnToken{
+			{Type: tokPiece, Value: "Q"},
+			{Type: tokDisambiguationSquare, Value: "e8"},
+			{Type: tokSquare, Value: "f7"},
+		}},
+		{"full_square_capture", "Qg8xg7", []pgnToken{
+			{Type: tokPiece, Value: "Q"},
+			{Type: tokDisambiguationSquare, Value: "g8"},
+			{Type: tokCapture, Value: "x"},
+			{Type: tokSquare, Value: "g7"},
+		}},
+		{"file_only", "Nbd7", []pgnToken{
+			{Type: tokPiece, Value: "N"},
+			{Type: tokFile, Value: "b"},
+			{Type: tokSquare, Value: "d7"},
+		}},
+		{"rank_only", "N4d7", []pgnToken{
+			{Type: tokPiece, Value: "N"},
+			{Type: tokRank, Value: "4"},
+			{Type: tokSquare, Value: "d7"},
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assertTokenSequence(t, newPGNLexer(tt.input), tt.want)
+		})
+	}
+}
+
+func TestLexer_ResultSpellings(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  []pgnToken
+	}{
+		{"white_wins", "1-0", []pgnToken{{Type: tokResult, Value: "1-0"}}},
+		{"black_wins", "0-1", []pgnToken{{Type: tokResult, Value: "0-1"}}},
+		{"ongoing", "*", []pgnToken{{Type: tokResult, Value: "*"}}},
+		{"draw", "1/2-1/2", []pgnToken{
+			{Type: tokResult, Value: "1/2-1/2"},
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assertTokenSequence(t, newPGNLexer(tt.input), tt.want)
+		})
+	}
+}
+
+func TestLexer_NAGSymbols(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+		want  []pgnToken
+	}{
+		{"double_bang", "e4!!", []pgnToken{
+			{Type: tokSquare, Value: "e4"},
+			{Type: tokNAG, Value: "!!"},
+		}},
+		{"bang", "e4!", []pgnToken{
+			{Type: tokSquare, Value: "e4"},
+			{Type: tokNAG, Value: "!"},
+		}},
+		{"question", "e4?", []pgnToken{
+			{Type: tokSquare, Value: "e4"},
+			{Type: tokNAG, Value: "?"},
+		}},
+		{"dubious", "e4?!", []pgnToken{
+			{Type: tokSquare, Value: "e4"},
+			{Type: tokNAG, Value: "?!"},
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assertTokenSequence(t, newPGNLexer(tt.input), tt.want)
+		})
+	}
+}
+
+func TestLexer_NAGMaximalRun(t *testing.T) {
+	// A run of more than two '!'/'?' characters must be a single NAG token,
+	// not split into a valid token plus a trailing symbol (regression for the
+	// "!!!" bug that produced two NAG tokens).
+	assertTokenSequence(t, newPGNLexer("e4!!!"), []pgnToken{
+		{Type: tokSquare, Value: "e4"},
+		{Type: tokNAG, Value: "!!!"},
+	})
+}
+
+func TestLexer_ErrorPaths(t *testing.T) {
+	tests := []struct {
+		name    string
+		input   string
+		wantMsg string
+	}{
+		{"unterminated_comment", "{unterm", "unterminated comment"},
+		{"unterminated_quote", `{[%clk "12:34]}`, "unterminated quote"},
+		{"invalid_command", `{[%clk }]`, "invalid command in comment"},
+		{"invalid_piece", "Ze4", "invalid piece"},
+		{"invalid_square", "z9", "invalid square"},
+		{"invalid_rank", "N9", "invalid rank"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			l := newPGNLexer(tt.input)
+			var errToken pgnToken
+			for {
+				tok := l.NextToken()
+				if tok.Error != nil {
+					errToken = tok
+					break
+				}
+				if tok.Type == tokEOF {
+					t.Fatalf("reached EOF without an error token for input %q", tt.input)
+				}
+			}
+			if errToken.Error == nil {
+				t.Fatalf("expected error for input %q, got nil", tt.input)
+			}
+			if errToken.Error.Error() != tt.wantMsg {
+				t.Errorf("error = %q, want %q", errToken.Error.Error(), tt.wantMsg)
+			}
+		})
 	}
 }

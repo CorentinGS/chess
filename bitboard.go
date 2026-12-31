@@ -1,5 +1,5 @@
 /*
-Package chess provides a chess engine implementation using bitboard representation.
+The internal bitboard type represents board state with 64-bit integers.
 
 The package uses bitboards (64-bit integers) to represent the chess board state,
 where each bit corresponds to a square on the board. The squares are numbered
@@ -36,6 +36,7 @@ Usage:
 	// Print board representation
 	fmt.Println(bb.Draw())
 */
+
 package chess
 
 import (
@@ -93,21 +94,23 @@ func (b bitboard) String() string {
 
 // Draw returns visual representation of the bitboard useful for debugging.
 func (b bitboard) Draw() string {
-	s := "\n A B C D E F G H\n"
+	var sb strings.Builder
+	sb.Grow(154)
+	sb.WriteString("\n A B C D E F G H\n")
 	for r := 7; r >= 0; r-- {
-		s += Rank(r).String()
+		sb.WriteString(Rank(r).String())
 		for f := range numOfSquaresInRow {
 			sq := NewSquare(File(f), Rank(r))
 			if b.Occupied(sq) {
-				s += "1"
+				sb.WriteByte('1')
 			} else {
-				s += "0"
+				sb.WriteByte('0')
 			}
-			s += " "
+			sb.WriteByte(' ')
 		}
-		s += "\n"
+		sb.WriteByte('\n')
 	}
-	return s
+	return sb.String()
 }
 
 // Reverse returns a new bitboard with the bit order reversed, which can be

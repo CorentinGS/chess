@@ -2,118 +2,159 @@
 
 ## Introduction
 
-**image** is a chess image utility that converts board positions into [SVG](https://en.wikipedia.org/wiki/Scalable_Vector_Graphics) images and animated GIFs. [svgo](https://github.com/ajstarks/svgo) constructs SVG documents, while [oksvg](https://github.com/srwiley/oksvg) and [rasterx](https://github.com/srwiley/rasterx) rasterize the embedded piece SVGs for GIF output.
+**image** is a chess image utility that converts board positions into [SVG](https://en.wikipedia.org/wiki/Scalable_Vector_Graphics), or Scalable Vector Graphics, images and animated GIFs. SVG is written directly to an `io.Writer`; [oksvg](https://github.com/srwiley/oksvg) and [rasterx](https://github.com/srwiley/rasterx) rasterize the pieces for GIF output.
+
+### Piece Set
+
+The package ships with a single fixed piece set embedded from `internal/pieces/` (one SVG per color and piece type: `wK`, `wQ`, `wR`, `wB`, `wN`, `wP`, `bK`, …). The set cannot be changed at runtime; if you need custom piece artwork, fork the package or post-process the generated SVG.
 
 ## Usage
 
-### Animated GIF
+### SVG
 
-`GIF` writes an animation from a sequence of board positions. The delay is measured in hundredths of a second; this example uses 50 hundredths (half a second) per frame. The animation loops indefinitely.
+The `SVG` function is the primary exported function of the package. It writes an SVG document to the `io.Writer` given. Rendering options are configured through an `Options` value; `nil` or a zero-valued `Options` uses defaults (white perspective, default square colors, 45px squares, with rank/file coordinates visible).
 
 ```go
-game := chess.NewGame()
-boards := []*chess.Board{game.Position().Board()}
-if err := game.PushNotationMove("e4", chess.AlgebraicNotation{}, nil); err != nil {
-	log.Fatal(err)
-}
-boards = append(boards, game.Position().Board())
-
-file, err := os.Create("game.gif")
+f, err := os.Create("output.svg")
 if err != nil {
-	log.Fatal(err)
+    log.Fatal(err)
 }
-defer file.Close()
+defer f.Close()
 
-if err := image.GIF(file, boards, 50); err != nil {
-	log.Fatal(err)
-}
-```
-
-### SVG 
-
-The SVG function is the primary exported function of the package.  It writes an SVG document to the io.Writer given.  
-
-```go
-file, _ := os.Open("output.svg")
-defer file.Close()
 fenStr := "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1"
 pos := &chess.Position{}
-pos.UnmarshalText([]byte(fenStr))
-image.SVG(file, pos.Board())
+if err := pos.UnmarshalText([]byte(fenStr)); err != nil {
+    log.Fatal(err)
+}
+
+if err := image.SVG(f, pos, nil); err != nil {
+    log.Fatal(err)
+}
 ```
 
-### Dark / Light Square Customization
+### Square Colors
 
-The default colors, shown in the example SVG below, are (235, 209, 166) for light squares and (165, 117, 81) for dark squares.  The light and dark squares can be customized using the SquareColors() option. 
+The default colors are `color.RGBA{235, 209, 166, 255}` for light squares and `color.RGBA{165, 117, 81, 255}` for dark squares. Both colors are opaque. Set `LightSquare` and `DarkSquare` on `Options` to customize them. Nil colors fall back to the defaults.
 
 ```go
-white := color.RGBA{255, 255, 255, 1}
-gray := color.RGBA{120, 120, 120, 1}
-sqrs := image.SquareColors(white, gray)
-image.SVG(file, pos.Board(), sqrs)
+white := color.RGBA{255, 255, 255, 255}
+gray := color.RGBA{120, 120, 120, 255}
+
+if err := image.SVG(f, pos, &image.Options{
+    LightSquare: white,
+    DarkSquare:  gray,
+}); err != nil {
+    log.Fatal(err)
+}
 ```
 
 ### Marked Squares
 
-MarkSquares is designed to be used as an optional argument to the SVG function.  It marks the given squares with the color.  A possible usage includes marking squares of the previous move.
+`Options.Marks` highlights individual squares with a translucent overlay (fixed opacity 0.2; mark color controls hue only). A typical use is marking the squares involved in the previous move. Mark keys outside `A1`..`H8` and nil mark colors are ignored.
 
 ```go
-yellow := color.RGBA{255, 255, 0, 1}
-mark := image.MarkSquares(yellow, chess.D2, chess.D4)
-image.SVG(file, pos.Board(), mark)
+yellow := color.RGBA{255, 255, 0, 255}
+if err := image.SVG(f, pos, &image.Options{
+    Marks: map[chess.Square]color.Color{
+        chess.D2: yellow,
+        chess.D4: yellow,
+    },
+}); err != nil {
+    log.Fatal(err)
+}
 ```
 
 ### Perspective
 
-Perspective is designed to be used as an optional argument
-to the SVG function.  It draws the board from the perspective
-of the given color.  White is the default.  The following 
-generates a board from Black's perspective:
+`Options.Perspective` selects the orientation of the board. White is the default. Any value other than `chess.Black` falls back to white without error.
 
 ```go
-fromBlack := image.Perspective(chess.Black)
-image.SVG(file, pos.Board(), fromBlack)
+if err := image.SVG(f, pos, &image.Options{
+    Perspective: chess.Black,
+}); err != nil {
+    log.Fatal(err)
+}
 ```
 
-### Example Program
+### Square Size and Coordinates
+
+`SquareSize` (in CSS pixels) scales the entire board. The default is 45. The board is always 8x8 squares, so the total SVG width and height are `8 * SquareSize`. A `SquareSize <= 0` falls back to the default. Set `HideCoordinates` to true to omit the rank and file labels.
+
+```go
+if err := image.SVG(f, pos, &image.Options{
+    SquareSize:      90,
+    HideCoordinates: true,
+}); err != nil {
+    log.Fatal(err)
+}
+```
+
+### Animated GIF
+
+`GIF` writes an animation with one frame per position. The delay between frames is in hundredths of a second; this example uses 50 (half a second). The animation loops forever.
+
+```go
+game := chess.NewGame()
+for _, move := range []string{"e4", "e5", "Nf3", "Nc6"} {
+    if _, err := game.MoveText(move, chess.SAN(), nil); err != nil {
+        log.Fatal(err)
+    }
+}
+
+f, err := os.Create("game.gif")
+if err != nil {
+    log.Fatal(err)
+}
+defer f.Close()
+
+if err := image.GIF(f, game.Positions(), 50, nil); err != nil {
+    log.Fatal(err)
+}
+```
+
+`GIF` takes the same `Options` as `SVG`. Marks apply to every frame. `SquareSize` can be at most 8191, the limit of the GIF format.
+
+### Errors
+
+`SVG` returns a non-nil error when the writer is nil (`image: nil writer`), when the position is nil or has no board (`image: nil position`), or when an underlying write fails. The first write error is returned unchanged.
+
+`GIF` checks its input before writing: it rejects a nil writer, an empty list, a nil position, a delay outside 0 to 65535, and a `SquareSize` that is too large. Encoding errors wrap the writer's error.
+
+## Example Program
 
 ```go
 package main
 
 import (
-	"image/color"
-	"log"
-	"os"
+    "image/color"
+    "log"
+    "os"
 
-	"github.com/corentings/chess"
-	"github.com/corentings/chess/image"
+    "github.com/corentings/chess/v3"
+    "github.com/corentings/chess/v3/image"
 )
 
 func main() {
-    // create file
-    f, err := os.Create("example.svg")
+    f, err := os.Create("output.svg")
     if err != nil {
         log.Fatal(err)
     }
     defer f.Close()
 
-    // create board position
     fenStr := "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1"
     pos := &chess.Position{}
     if err := pos.UnmarshalText([]byte(fenStr)); err != nil {
         log.Fatal(err)
     }
 
-    // write board SVG to file
-    yellow := color.RGBA{255, 255, 0, 1}
-    mark := image.MarkSquares(yellow, chess.D2, chess.D4)
-    if err := image.SVG(f, pos.Board(), mark); err != nil {
+    yellow := color.RGBA{255, 255, 0, 255}
+    if err := image.SVG(f, pos, &image.Options{
+        Marks: map[chess.Square]color.Color{
+            chess.D2: yellow,
+            chess.D4: yellow,
+        },
+    }); err != nil {
         log.Fatal(err)
     }
 }
 ```
-
-### Example Program Result
-
-![rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq - 0 1](example.svg)
- 

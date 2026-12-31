@@ -2,8 +2,13 @@ package chess
 
 import "testing"
 
-func assertSameSquares(t *testing.T, got []Square, want ...Square) {
+func assertSameSquares(t *testing.T, bb Bitboard, want ...Square) {
 	t.Helper()
+
+	var got []Square
+	for sq := range bb.Squares() {
+		got = append(got, sq)
+	}
 
 	if len(got) != len(want) {
 		t.Fatalf("got %v, want %v", got, want)
@@ -22,7 +27,7 @@ func assertSameSquares(t *testing.T, got []Square, want ...Square) {
 }
 
 func TestBoardAttacksFromWhitePawn(t *testing.T) {
-	pos := mustPosition(
+	pos := mustPosition(t,
 		"4k3/8/8/8/4P3/8/8/4K3 w - - 0 1",
 	)
 
@@ -32,7 +37,7 @@ func TestBoardAttacksFromWhitePawn(t *testing.T) {
 }
 
 func TestBoardAttacksFromBlackPawn(t *testing.T) {
-	pos := mustPosition(
+	pos := mustPosition(t,
 		"4k3/8/8/4p3/8/8/8/4K3 b - - 0 1",
 	)
 
@@ -42,7 +47,7 @@ func TestBoardAttacksFromBlackPawn(t *testing.T) {
 }
 
 func TestBoardAttacksFromPawnOnAFile(t *testing.T) {
-	pos := mustPosition(
+	pos := mustPosition(t,
 		"4k3/8/8/8/P7/8/8/4K3 w - - 0 1",
 	)
 
@@ -52,7 +57,7 @@ func TestBoardAttacksFromPawnOnAFile(t *testing.T) {
 }
 
 func TestBoardAttacksFromRookStopsAfterBlockers(t *testing.T) {
-	pos := mustPosition(
+	pos := mustPosition(t,
 		"4k3/8/3P4/8/1n1R1b2/8/3p4/4K3 w - - 0 1",
 	)
 
@@ -73,7 +78,7 @@ func TestBoardAttacksFromEmptySquare(t *testing.T) {
 
 	got := board.AttacksFrom(E4)
 
-	if len(got) != 0 {
+	if !got.IsEmpty() {
 		t.Fatalf("expected no attacks, got %v", got)
 	}
 }
@@ -82,14 +87,14 @@ func TestBoardAttacksFromInvalidSquare(t *testing.T) {
 	board := StartingPosition().Board()
 
 	for _, sq := range []Square{NoSquare, Square(64)} {
-		if got := board.AttacksFrom(sq); len(got) != 0 {
+		if got := board.AttacksFrom(sq); !got.IsEmpty() {
 			t.Errorf("AttacksFrom(%d) = %v, want empty", sq, got)
 		}
 	}
 }
 
 func TestBoardAttacksFromIgnoresPins(t *testing.T) {
-	pos := mustPosition(
+	pos := mustPosition(t,
 		"4r1k1/8/8/8/8/8/4R3/4K3 w - - 0 1",
 	)
 
@@ -98,16 +103,8 @@ func TestBoardAttacksFromIgnoresPins(t *testing.T) {
 	// The rook is pinned against the white king, but it still attacks
 	// horizontally for attack-map purposes.
 	for _, expected := range []Square{A2, B2, C2, D2, F2, G2, H2} {
-		found := false
-		for _, actual := range got {
-			if actual == expected {
-				found = true
-				break
-			}
-		}
-
-		if !found {
-			t.Errorf("expected pinned rook to attack %s", expected)
+		if !got.Intersects(NewBitboardFromSquares(expected)) {
+			t.Errorf("missing expected attack %s; got %v", expected, got)
 		}
 	}
 }
@@ -159,7 +156,7 @@ func TestBoardAttacksFromRemainingPiecesAndPawnHEdge(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			assertSameSquares(t, mustPosition(test.fen).Board().AttacksFrom(test.from), test.want...)
+			assertSameSquares(t, mustPosition(t, test.fen).Board().AttacksFrom(test.from), test.want...)
 		})
 	}
 }
