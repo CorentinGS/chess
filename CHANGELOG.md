@@ -3,6 +3,9 @@ All notable changes to this project will be documented in this file. See [conven
 
 ## Unreleased
 
+- - -
+## v3.0.0-beta.6 - 2026-12-31
+
 #### Features
 - add `image.GIF()`, which writes an animated GIF from a list of positions. It
   takes the same `SVGOptions` as `image.SVG()`. The `image` package now depends
@@ -10,6 +13,9 @@ All notable changes to this project will be documented in this file. See [conven
 
 #### Dependencies
 - the module now requires Go 1.26.
+
+#### Performance
+- `PGNEvents` makes about half as many allocations.
 
 #### Documentation
 - fix the examples of the README files, and complete MIGRATION.md.
