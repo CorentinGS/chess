@@ -27,3 +27,9 @@ func TestNewSquare(t *testing.T) {
 		}
 	}
 }
+
+func TestNoSquareString(t *testing.T) {
+	if got := NoSquare.String(); got != "-" {
+		t.Errorf("NoSquare.String() = %q, want %q", got, "-")
+	}
+}
